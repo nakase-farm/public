@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f9fbe7">
+<link rel="manifest" href="./manifest.json?v=22"><Figcaption></Figcaption>
+<link rel="icon" href="https://placehold.jp/24/E53935/ffffff/192x192.png?text=Tomato">
+
+<title>ナカセ農園 ミニトマト予約管理</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+
+<link rel="stylesheet" href="style.css?v=2">
+
+<style>
+    .two-pane-layout {
+        display: flex;
+        flex-direction: row;
+        height: calc(100vh - 70px);
+        gap: 15px;
+        padding: 10px;
+        box-sizing: border-box;
+    }
+    .left-pane {
+        flex: 1.4;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        padding: 15px;
+        overflow-y: auto;
+    }
+    .right-pane {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        background: #f4f6f8;
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        padding: 15px;
+        overflow-y: hidden;
+        position: relative; 
+    }
+    .search-box {
+        margin-bottom: 15px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .search-box input {
+        width: 100%;
+        padding: 12px;
+        font-size: 1.2em;
+        border: 2px solid #ccc;
+        border-radius: 6px;
+        margin-top: 5px;
+        box-sizing: border-box;
+    }
+    .search-box input:focus {
+        border-color: #1976D2;
+        outline: none;
+    }
+    .suggest-list-main {
+        background: white;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        width: 100%;
+        max-height: 220px;
+        overflow-y: auto;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        display: none;
+        margin-top: 5px;
+    }
+    .suggest-item.preview-active {
+        background-color: #e3f2fd;
+        border-left: 4px solid #1976D2;
+    }
+    .suggest-item.sticky-action {
+        position: sticky;
+        bottom: 0;
+        background-color: #ffffff;
+        border-top: 2px solid #1976D2;
+        z-index: 10;
+        box-shadow: 0 -2px 5px rgba(0,0,0,0.05);
+    }
+
+    #customer-detail-area {
+        display: none;
+        flex-direction: column;
+        flex: 1;
+        background: #fff;
+        padding: 15px;
+        border-radius: 8px;
+        border: 1px solid #ddd;
+        overflow: hidden;
+    }
+    .c-detail-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #1976D2;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+    }
+
+    table.calendar td.selected {
+        border: 4px solid #1976D2 !important;
+        box-shadow: inset 0 0 0 2px #fff !important;
+        background-color: #E3F2FD !important;
+    }
+
+    #karteInputModal .modal-content {
+        transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+    #karteInputModal.date-select-mode .modal-content {
+        transform: translateX(180px);
+        opacity: 0.4; 
+        pointer-events: none; 
+    }
+
+    @media (max-width: 768px) {
+        .two-pane-layout { flex-direction: column; height: auto; }
+        .left-pane, .right-pane { flex: 1; overflow-y: visible; }
+    }
+    /* ▼ これを追加 ▼ */
+#loginOverlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: #f4f6f8; z-index: 9999;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.login-box {
+    background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    text-align: center; width: 90%; max-width: 350px;
+}
+.login-box input {
+    width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1.1em;
+}
+.login-box button {
+    width: 100%; padding: 12px; background: #1976D2; color: white; border: none; border-radius: 6px; font-size: 1.2em; cursor: pointer; font-weight: bold; margin-top: 10px;
+}
+</style>
+
+</head>
+<body>
+
+<div id="loginOverlay">
+    <div class="login-box">
+        <h2 style="margin-top:0; color:#1976D2;">🍅 ナカセ農園 管理画面</h2>
+        <input type="email" id="loginEmail" value="admin@nakase.com" readonly style="background:#eee; color:#555; outline:none;">
+        <input type="password" id="loginPass" placeholder="パスワードを入力">
+        <button onclick="loginAdmin()">ログイン</button>
+        <div id="loginError" style="color:#E53935; margin-top:15px; font-size:0.9em; font-weight:bold;"></div>
+    </div>
+</div>
+<div class="header-actions">
+    <button class="data-btn" style="border-color:#1976D2; color:#1976D2;" onclick="openSettingsModal('customer')">⚙️ 顧客登録</button>
+    <button onclick="saveTarget()">設定</button>
+    
+    <button class="data-btn" style="background:#E53935; color:white; border:none; margin-left:15px;" onclick="logoutAdmin()">🚪 ログアウト</button>
+</div>    
+<div class="container" style="padding-bottom: 0;">
+    <div class="header">
+        <h1>📅 ナカセ農園 予約管理 <span class="sync-status" id="syncStatus">☁️ 読込中...</span></h1>
+        <div class="header-actions">
+            <button class="data-btn" style="border-color:#1976D2; color:#1976D2;" onclick="openSettingsModal('customer')">⚙️ 顧客登録</button>
+            <button class="data-btn" style="border-color:#00838F; color:#00838F;" onclick="openSettingsModal('memo')">📝 メモ登録</button>
+            <button class="data-btn" style="border-color:#8E24AA; color:#8E24AA;" onclick="openSettingsModal('recurring')">🔁 定期予約設定</button>
+            <div class="target-setting">
+                <label>1日目安(kg):</label>
+                <input type="number" id="dailyTarget" min="1">
+                <button onclick="saveTarget()">設定</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="two-pane-layout">
+        <div class="left-pane" id="viewCal">
+            <div class="calendar-header" style="margin-bottom: 12px;">
+                <button onclick="changeMonth(-1)">◀ 前月</button>
+                <span id="calTitle" style="font-size:1.5em; font-weight:bold;"></span>
+                <button onclick="changeMonth(1)">次月 ▶</button>
+            </div>
+            <table class="calendar">
+                <thead><tr><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style="color:#1976d2;">土</th></tr></thead>
+                <tbody id="calBody"></tbody>
+            </table>
+            <div class="legend" style="margin-top:auto; padding-top:15px; flex-wrap:wrap; align-items:center;">
+                <div class="legend-item"><div class="legend-box" style="background: var(--color-safe);"></div>余裕あり</div>
+                <div class="legend-item"><div class="legend-box" style="background: var(--color-warning);"></div>8割超過 (注意)</div>
+                <div class="legend-item"><div class="legend-box" style="background: var(--color-danger);"></div>100%超過 (満枠)</div>
+                <!-- ★ 一括入力ボタンを右下に移動 -->
+                <button onclick="generateRecurringForMonth()" style="margin-left:auto; background:#8E24AA; color:white; border:none; padding:6px 12px; border-radius:6px; font-size:0.9em; cursor:pointer; font-weight:bold; box-shadow:0 2px 4px rgba(0,0,0,0.2);">✨ 定期予約の一括入力</button>
+            </div>
+        </div>
+
+        <div class="right-pane">
+            <div id="rightPaneBlocker" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 900; display: none; border-radius: 8px;"></div>
+
+            <div class="search-box">
+                <label style="font-size:0.9em; color:#1976D2; font-weight:bold;">🔍 顧客名を入力 (カタカナ・空白OK)</label>
+                <input type="text" id="mainSearchInput" autocomplete="off">
+                <div id="mainSuggestList" class="suggest-list-main"></div>
+            </div>
+
+          <div id="karteEmptyState" style="flex:1; display:flex; align-items:center; justify-content:center; color:#888; font-weight:bold; font-size:1.1em; text-align:center; line-height: 1.6;">
+                ☝️ 検索欄からお客様を選択し、<br>左のカレンダーで予約日をタップしてください
+            </div>
+
+            <div id="customer-detail-area">
+                <div class="c-detail-header" id="rightCustomerHeader">
+                    <h2 id="rightCustomerName" style="margin:0; font-size:1.3em; cursor:pointer; color:#1976D2; text-decoration:underline;" onclick="startRightInlineEdit()"></h2>
+                    <!-- 新規予約ボタンは不要になったため削除しました -->
+                </div>
+
+                <!-- ★追加：右ペイン用の名前修正エリア（普段は非表示） -->
+                <div id="rightInlineEditArea" style="display:none; background:#E3F2FD; padding:12px; border-radius:8px; margin-bottom:10px; border:2px solid #90CAF9;">
+                    <div style="font-size:0.9em; color:#1565C0; font-weight:bold; margin-bottom:8px;">✏️ 顧客情報の修正（過去の予約も更新されます）</div>
+                    <div style="display:flex; gap:8px; margin-bottom:8px;">
+                        <input type="text" id="editRightName" placeholder="カタカナ名" style="flex:1; padding:8px; border:1px solid #ccc; border-radius:4px; font-weight:bold; font-size:1.1em;">
+                        <input type="text" id="editRightRemark" placeholder="メモ(会社名等)" style="flex:1; padding:8px; border:1px solid #ccc; border-radius:4px; font-size:1.1em;">
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button onclick="saveRightInlineEdit()" style="flex:1; background:#1565C0; color:white; border:none; padding:8px; border-radius:4px; font-weight:bold; font-size:1em; cursor:pointer;">保存</button>
+                        <button onclick="cancelRightInlineEdit()" style="flex:1; background:#fff; color:#555; border:1px solid #ccc; padding:8px; border-radius:4px; font-weight:bold; font-size:1em; cursor:pointer;">キャンセル</button>
+                    </div>
+                </div>
+                
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <h3 style="margin:0; font-size:1em; color:#555;">📋 今後の予約・履歴</h3>
+                </div>
+                <div style="font-size:0.8em; color:#888; text-align:right; margin-bottom:5px;">※ダブルタップで編集 / 長押しで済</div>
+                
+                <ul class="history-list" id="karteHistoryList" style="flex:1; overflow-y:auto; border:1px solid #ddd; padding:6px; border-radius:8px; background:#fafafa;"></ul>
+                <div id="karteNoHistoryMsg" style="text-align:center; color:#aaa; font-weight:bold; display:none; padding:10px;">履歴はありません</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="historyModal" style="z-index: 2000;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-header-top">
+                <span id="modalDateTitle">〇月〇日の受付履歴</span>
+                <button class="close-modal-btn" onclick="closeHistoryModal()">閉じる ×</button>
+            </div>
+            <div class="filter-grid" id="modalFilterGrid" style="margin-bottom:0;">
+                <button class="filter-btn active" onclick="setModalFilter(null)">全て</button>
+                <button class="filter-btn" onclick="setModalFilter('ア')">ア</button>
+                <button class="filter-btn" onclick="setModalFilter('カ')">カ</button>
+                <button class="filter-btn" onclick="setModalFilter('サ')">サ</button>
+                <button class="filter-btn" onclick="setModalFilter('タ')">タ</button>
+                <button class="filter-btn" onclick="setModalFilter('ナ')">ナ</button>
+                <button class="filter-btn" onclick="setModalFilter('ハ')">ハ</button>
+                <button class="filter-btn" onclick="setModalFilter('マ')">マ</button>
+                <button class="filter-btn" onclick="setModalFilter('ヤ')">ヤ</button>
+                <button class="filter-btn" onclick="setModalFilter('ラ')">ラ</button>
+                <button class="filter-btn" onclick="setModalFilter('ワ')">ワ</button>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div class="modal-stats" id="modalStats" style="flex:1;"></div>
+                <button id="toggleNotDoneBtn" class="toggle-filter-btn" style="background:#fff; border:1px solid #00838F; color:#00838F; padding:6px 10px; border-radius:4px; font-weight:bold; cursor:pointer;" onclick="toggleNotDoneFilter()">◻️ 未受渡(未済) のみ</button>
+                <button id="bulkDeleteBtn" class="toggle-filter-btn" style="background:#fff; border:1px solid #E53935; color:#E53935; padding:6px 10px; border-radius:4px; font-weight:bold; cursor:pointer;" onclick="bulkDeleteDoneReservations()">🗑️ 済を一括削除</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div style="font-size:0.9em; color:#888; margin-bottom:10px; text-align:center; font-weight:bold;">
+                💡 行をダブルタップで「編集」 / 長押し（0.5秒）で「済」
+            </div>
+            <ul id="modalHistoryList"></ul>
+            <div id="modalNoHistoryMsg" style="text-align:center; color:#888; padding:50px; font-size:1.5em; font-weight:bold;">この日の該当する予約はありません</div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="karteInputModal" style="justify-content: flex-end; padding: 15px; box-sizing: border-box; background: transparent; pointer-events: none; z-index: 1500;">
+    <!-- ★ max-widthを480pxから400pxに変更 -->
+    <div class="modal-content" style="margin: 0; margin-left: auto; max-width: 400px; width: 100%; height: auto; max-height: 95vh; box-shadow: -5px 0 25px rgba(0,0,0,0.3); pointer-events: auto; border: 3px solid #1976D2;">
+        <div class="karte-input-box" id="karteInputBox">
+            <div class="karte-input-title" id="karteInputModalTitle">➕ 新しい予約を追加</div>
+            
+            <div style="display:flex; gap:10px;">
+                <div class="form-group" style="flex:1;">
+                    <label>📅 予約日 <span style="color:#E53935; font-size:0.9em;">(左のカレンダーをタップ)</span></label>
+                    <button id="karteDateBtn" class="date-display-btn-large" onclick="promptCalendarSelect()"></button>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label>🏃 種類</label>
+                    <div class="compact-group" id="karteTypeTabs" style="height:50px;">
+                        <button class="compact-btn monthly active" onclick="selectKarteType('月間')">月間</button>
+                        <button class="compact-btn sameday" onclick="selectKarteType('当日')">当日</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="size-grid" id="karteSizeTabs">
+                <button class="size-btn" onclick="selectKarteSize('大')">大</button>
+                <button class="size-btn" onclick="selectKarteSize('中')">中</button>
+                <button class="size-btn" onclick="selectKarteSize('小')">小</button>
+            </div>
+
+            <button class="btn-clear-product" onclick="clearKarteProducts()">🔄 商品リセット</button>
+            <div style="clear:both;"></div>
+            <div class="product-grid" id="karteProductGrid"></div>
+
+            <div class="form-group">
+                <label>📝 メモ (変則注文・特記事項)</label>
+                <input type="text" id="karteMemo" class="form-control" autocomplete="off">
+                <div id="memoSuggestList" class="suggest-list"></div>
+            </div>
+            
+            <div class="selected-summary" id="karteSummary" onclick="submitKarteReservation()">
+                日付と商品(またはメモ)を入力してください
+            </div>
+            
+            <button style="margin-top: 10px; padding: 10px; border: none; border-radius: 8px; background: #ddd; font-weight: bold; cursor: pointer; color: #555; font-size: 1.05em;" onclick="closeKarteInputModal()">キャンセルして戻る</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalSetCustomer" style="z-index: 2000;">
+    <div class="modal-content" style="width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; margin: 0; display: flex; flex-direction: column;">
+        <div class="modal-header" style="border-bottom: 2px solid #1976D2; margin-bottom: 15px;">
+            <span style="font-size:1.2em; font-weight:bold;">⚙️ 顧客の登録・管理</span>
+            <button class="close-modal-btn" onclick="closeSettingsModal('customer')">閉じる ×</button>
+        </div>
+        
+        <div class="set-top-bar" style="margin-bottom: 15px;">
+            <div style="display:flex; gap:8px; flex:1; align-items:flex-end;">
+                <div class="form-group" style="flex:1; margin-bottom:0;">
+                    <label style="font-size:0.8em; margin-bottom:2px; color:#1976D2; font-weight:bold;">お名前 (全角カタカナ)</label>
+                    <input type="text" id="newCName" class="form-control" style="padding:8px;" autocomplete="off">
+                </div>
+                <div class="form-group" style="flex:1; margin-bottom:0;">
+                    <label style="font-size:0.8em; margin-bottom:2px; color:#1976D2; font-weight:bold;">顧客メモ (会社名など)</label>
+                    <input type="text" id="newCRemark" class="form-control" style="padding:8px;" autocomplete="off">
+                </div>
+                <button class="data-btn" style="background:#1976D2; color:white; border:none; padding:8px 15px; height:38px;" onclick="addCustomerFromSettings()">追加</button>
+            </div>
+        </div>
+        
+        <div style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+            <div class="filter-grid" id="setCustomerFilterGrid" style="flex-shrink: 0; margin-bottom: 8px;">
+                <button class="filter-btn active" onclick="setSettingsCustomerFilter('ア')">ア</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('カ')">カ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('サ')">サ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('タ')">タ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('ナ')">ナ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('ハ')">ハ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('マ')">マ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('ヤ')">ヤ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('ラ')">ラ</button>
+                <button class="filter-btn" onclick="setSettingsCustomerFilter('ワ')">ワ</button>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px; flex-shrink: 0;">
+                <span style="font-size:0.85em; color:#888;">※過去のデータは消えません</span>
+                <select id="sortOrder" style="padding:2px; font-size:0.9em;" onchange="renderSettingsCustomerList()">
+                    <option value="kana">五十音順</option>
+                    <option value="old">登録順</option>
+                </select>
+            </div>
+            <ul id="setCustomerList" class="grid-list" style="overflow-y:auto;"></ul>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalSetMemo" style="z-index: 2000;">
+    <div class="modal-content" style="width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; margin: 0; display: flex; flex-direction: column;">
+        <div class="modal-header" style="border-bottom: 2px solid #00838F; margin-bottom: 15px;">
+            <span style="font-size:1.2em; font-weight:bold; color:#00838F;">📝 定型注文メモの管理</span>
+            <button class="close-modal-btn" onclick="closeSettingsModal('memo')">閉じる ×</button>
+        </div>
+        
+        <div class="set-top-bar" style="margin-bottom: 15px;">
+            <div style="display:flex; gap:8px; flex:1; align-items:flex-end;">
+                <div class="form-group" style="flex:1; margin-bottom:0;">
+                    <label style="font-size:0.8em; margin-bottom:2px; color:#00838F; font-weight:bold;">新しい定型メモ</label>
+                    <input type="text" id="newMemoText" class="form-control" style="padding:8px;" autocomplete="off">
+                </div>
+                <button class="data-btn" style="background:#00838F; color:white; border:none; padding:8px 15px; height:38px;" onclick="addMemo()">追加</button>
+            </div>
+        </div>
+        
+        <div style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+            <ul id="setMemoList" class="grid-list" style="overflow-y:auto;"></ul>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalSetRecurring" style="z-index: 2000;">
+    <div class="modal-content" style="width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; margin: 0; display: flex; flex-direction: column; background: #f4f6f8;">
+        <div class="modal-header" style="background:#8E24AA; border-bottom: 2px solid #6A1B9A; margin-bottom: 0; flex-shrink: 0;">
+            <span style="font-size:1.2em; font-weight:bold; color:white;">🔁 定期予約テンプレートの管理</span>
+            <button class="close-modal-btn" onclick="closeSettingsModal('recurring')">閉じる ×</button>
+        </div>
+        
+        <div style="display:flex; flex:1; overflow-y:auto; padding:15px; gap:15px; flex-wrap:wrap; align-content:flex-start;">
+            
+            <div style="flex:2; min-width:300px; background:#fff; border-radius:12px; padding:15px; border:1px solid #ddd; display:flex; flex-direction:column; min-height:400px;">
+                <h3 style="margin-top:0; color:#555; font-size:1.1em; border-bottom:2px solid #eee; padding-bottom:8px;">📋 登録済みの定期予約パターン</h3>
+                <ul id="setRecurringList" class="history-list" style="flex:1; overflow-y:auto; padding-right:5px; margin:0; display:flex; flex-direction:column; gap:6px;"></ul>
+            </div>
+
+            <div style="flex:1; min-width:320px; max-width:500px; background:#e3f2fd; border:3px solid #8E24AA; border-radius:12px; padding:15px; display:flex; flex-direction:column; box-sizing:border-box;">
+                <div style="font-size:1.2em; font-weight:bold; color:#8E24AA; margin-bottom:12px; border-bottom:2px solid #ce93d8; padding-bottom:8px;">➕ 新しいパターンの登録</div>
+                
+                <div style="display:flex; gap:8px;">
+                    <div class="form-group" style="flex:1;">
+                        <label>👤 お客様 (カタカナ入力)</label>
+                        <input type="text" id="recCustomerName" class="form-control" placeholder="カタカナ名" style="background:#fff; font-weight:bold; color:#1976D2;" autocomplete="off">
+                    </div>
+                    <div class="form-group" style="flex:1;">
+                        <label>🏢 メモ (会社名等)</label>
+                        <input type="text" id="recCustomerRemark" class="form-control" placeholder="特記事項" style="background:#fff;" autocomplete="off">
+                    </div>
+                </div>
+                
+                <div class="form-group" style="margin-top:4px;">
+                    <label>🗓️ 予約パターン</label>
+                    <select id="recPatternType" class="form-control" style="background:#fff; font-weight:bold;" onchange="toggleRecPatternUI()">
+                        <option value="weekly">毎週 〇曜日</option>
+                        <option value="nth_dow">第〇 〇曜日</option>
+                        <option value="odd_weeks">第1,3,5 〇曜日</option>
+                        <option value="even_weeks">第2,4 〇曜日</option>
+                        <option value="dates">毎月 指定日 (例: 4日と10日)</option>
+                    </select>
+                </div>
+                
+                <div class="form-group" id="recUiWeekly" style="margin-top:-4px;">
+                    <label>何曜日？</label>
+                    <select id="recWeeklyDow" class="form-control"><option value="1">月曜日</option><option value="2">火曜日</option><option value="3">水曜日</option><option value="4">木曜日</option><option value="5">金曜日</option><option value="6">土曜日</option><option value="0">日曜日</option></select>
+                </div>
+                <div class="form-group" id="recUiNth" style="display:none; margin-top:-4px;">
+                    <label>第何・何曜日？</label>
+                    <div style="display:flex; gap:4px;">
+                        <select id="recNthWeek" class="form-control"><option value="1">第1</option><option value="2">第2</option><option value="3">第3</option><option value="4">第4</option><option value="5">第5</option></select>
+                        <select id="recNthDow" class="form-control"><option value="1">月曜日</option><option value="2">火曜日</option><option value="3">水曜日</option><option value="4">木曜日</option><option value="5">金曜日</option><option value="6">土曜日</option><option value="0">日曜日</option></select>
+                    </div>
+                </div>
+                <div class="form-group" id="recUiOddEven" style="display:none; margin-top:-4px;">
+                    <label>何曜日？</label>
+                    <select id="recOddEvenDow" class="form-control"><option value="1">月曜日</option><option value="2">火曜日</option><option value="3">水曜日</option><option value="4">木曜日</option><option value="5">金曜日</option><option value="6">土曜日</option><option value="0">日曜日</option></select>
+                </div>
+                <div class="form-group" id="recUiDates" style="display:none; margin-top:-4px;">
+                    <label>指定日 (カンマ区切り)</label>
+                    <input type="text" id="recDatesInput" class="form-control" placeholder="例: 4,10,22">
+                </div>
+                
+                <label style="font-weight:bold; color:#555; font-size:0.85em; margin-top:8px; margin-bottom:2px; display:block;">🍅 商品選択 (最大4種類)</label>
+                <div class="size-grid" id="recSizeTabs">
+                    <button class="size-btn" onclick="selectRecSize('大')">大</button>
+                    <button class="size-btn" onclick="selectRecSize('中')">中</button>
+                    <button class="size-btn" onclick="selectRecSize('小')">小</button>
+                </div>
+                <button class="btn-clear-product" onclick="clearRecProducts()">🔄 リセット</button>
+                <div style="clear:both;"></div>
+                <div class="product-grid" id="recProductGrid"></div>
+                
+                <div class="form-group" style="margin-top:8px;">
+                    <label>📝 メモ (特記事項)</label>
+                    <input type="text" id="recMemo" class="form-control" autocomplete="off">
+                </div>
+                
+                <div class="selected-summary" id="recSummary" onclick="submitRecReservation()" style="margin-top:15px; min-height:70px;">
+                    商品(またはメモ)を入力してください
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<script src="app.js?v=55"></script>
+
+</body>
+</html>

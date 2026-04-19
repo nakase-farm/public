@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="農園管理">
+<link rel="manifest" href="manifest.json?v=1">
+<title>ナカセ農園 総合管理ダッシュボード</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+<style>
+    :root { --bg-color: #f4f6f8; --sidebar-bg: #2E3B4E; --sidebar-hover: #3A4A63; --text-main: #333; --text-light: #fff; --accent: #E53935; --primary: #1976D2; }
+    body { font-family: 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 0; background-color: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; flex-direction: column; }
+    
+    /* アプリ全体 */
+    #dashboardApp { display: flex; width: 100%; height: 100%; flex-direction: column; }
+    
+    /* スマホ向けトップヘッダー */
+    .top-header { background: #fff; padding: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; z-index: 100;}
+    .top-header h1 { margin: 0; font-size: 1.2em; color: var(--sidebar-bg); }
+    .top-header .subtitle { font-size: 0.85em; color: #666; font-weight: bold; }
+
+    /* メインコンテンツエリア */
+    .main-content { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 70px; }
+    .content-area { padding: 15px; }
+    .view-section { display: none; } .view-section.active { display: block; }
+    .dashboard-card { background: #fff; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 15px; }
+
+    /* フィルターバー */
+    .filter-bar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #eee; }
+    .filter-bar.row-wrap { flex-direction: row; flex-wrap: wrap; }
+    .filter-bar select, .filter-bar input { width: 100%; padding: 12px; font-size: 1em; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box;}
+    .btn { width: 100%; padding: 12px; font-size: 1em; font-weight: bold; color: white; border: none; border-radius: 6px; cursor: pointer; text-align: center; }
+    .btn-search { background: var(--primary); } .btn-edit { background: #FF9800; } .btn-save { background: #D32F2F; display: none; }
+
+    /* テーブル */
+    .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #eee; border-radius: 8px;}
+    .admin-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.9em; }
+    .admin-table th, .admin-table td { padding: 10px 8px; border: 1px solid #eee; text-align: center; vertical-align: middle; white-space: nowrap; }
+    .admin-table th { background: #f8f9fa; color: #555; position: sticky; top: 0; z-index: 10; }
+    
+    .badge { padding: 4px 6px; border-radius: 4px; font-size: 0.8em; font-weight: bold; }
+    .bg-red { background: #ffebee; color: #c62828; } .bg-green { background: #e8f5e9; color: #2e7d32; } .bg-orange { background: #FFF3E0; color: #E65100; }
+    
+    .edit-input { width: 60px; padding: 8px 4px; font-size: 1em; text-align: center; border: 2px solid #FFB74D; border-radius: 4px; background: #FFF8E1; }
+    .btn-copy { background: #607D8B; padding: 8px; font-size: 0.85em; border-radius: 4px; color: white; border: none; cursor: pointer; }
+    
+    /* シフト表 */
+    .shift-table-wrap { overflow-x: auto; max-height: 60vh; -webkit-overflow-scrolling: touch; border: 1px solid #ddd; }
+    .shift-name-col { position: sticky; left: 0; background: #fff; box-shadow: 2px 0 5px rgba(0,0,0,0.05); z-index: 20 !important; }
+    .shift-header-col { position: sticky; left: 0; top: 0; background: #f8f9fa; z-index: 30 !important; }
+    .shift-edit-cell { cursor: pointer; user-select: none; }
+    .edit-mode-active .shift-edit-cell { outline: 1px dashed #FF9800; }
+
+    /* パソコン用サイドバー非表示 */
+    .sidebar { display: none; }
+
+    /* スマホ向けボトムナビゲーション */
+    .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; background: var(--sidebar-bg); display: flex; justify-content: space-around; padding: 15px 0; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); z-index: 1000;}
+    .nav-item { flex: 1; text-align: center; color: #aaa; padding: 5px 0; cursor: pointer; font-size: 0.85em; font-weight: bold; }
+    .nav-item.active { color: white; border-bottom: 3px solid var(--accent); padding-bottom: 2px; }
+
+    @media (min-width: 768px) {
+        #dashboardApp { flex-direction: row; }
+        .bottom-nav { display: none; }
+        .sidebar { display: flex; width: 250px; background-color: var(--sidebar-bg); color: var(--text-light); flex-direction: column; flex-shrink: 0; }
+        .sidebar-header { padding: 20px; font-size: 1.3em; font-weight: bold; text-align: center; background: #1F2836; border-bottom: 3px solid var(--accent); }
+        .nav-menu { list-style: none; padding: 0; margin: 0; flex: 1; }
+        .sidebar .nav-item { flex-direction: row; padding: 18px 20px; font-size: 1.1em; border-bottom: 1px solid #3A4A63; justify-content: flex-start;}
+        .sidebar .nav-item:hover, .sidebar .nav-item.active { background-color: var(--sidebar-hover); border-left: 5px solid var(--accent); color: white;}
+        .main-content { padding-bottom: 0; }
+        .filter-bar { flex-direction: row; align-items: center; }
+        .filter-bar select, .filter-bar input { width: auto; }
+        .btn { width: auto; }
+    }
+</style>
+</head>
+<body>
+
+<div id="dashboardApp">
+    <nav class="sidebar">
+        <div class="sidebar-header">ナカセ農園 管理</div>
+        <ul class="nav-menu">
+            <li class="nav-item" onclick="switchView('viewHome', this)">ホーム</li>
+            <li class="nav-item active" onclick="switchView('viewAttendance', this)">勤怠管理</li>
+            <li class="nav-item" onclick="switchView('viewShift', this)">シフト表</li>
+            <li class="nav-item" onclick="switchView('viewStaff', this)">スタッフ</li>
+        </ul>
+    </nav>
+
+    <main class="main-content">
+        <header class="top-header">
+            <h1 id="pageTitle">勤怠管理</h1>
+            <div class="subtitle">管理者モード</div>
+        </header>
+
+        <div class="content-area">
+            <div id="viewHome" class="view-section"><div class="dashboard-card"><p>準備中</p></div></div>
+
+            <div id="viewAttendance" class="view-section active">
+                <div class="dashboard-card">
+                    <div class="filter-bar">
+                        <input type="month" id="filterMonth">
+                        <select id="filterStaff"><option value="all">全員を表示</option></select>
+                        <button class="btn btn-search" onclick="loadAttendance()">データ表示</button>
+                        <button class="btn btn-edit" id="btnEditMode" onclick="toggleEditMode()">修正</button>
+                        <button class="btn btn-save" id="btnSaveMode" onclick="saveAllEdits()">決定</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="admin-table" id="attendanceTable">
+                            <thead><tr><th>日付</th><th>スタッフ</th><th>出勤</th><th>休入</th><th>休戻</th><th>退勤</th><th>休無</th><th>実働</th><th>備考</th></tr></thead>
+                            <tbody id="attendanceTbody"><tr><td colspan="9">データ表示を押してください</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="viewShift" class="view-section">
+                <div class="dashboard-card">
+                    <div class="filter-bar">
+                        <input type="month" id="shiftFilterMonth">
+                        <select id="shiftFilterRole">
+                            <option value="all">全スタッフを表示</option>
+                            <option value="圃場スタッフ">圃場スタッフのみ</option>
+                            <option value="販売スタッフ">販売スタッフのみ</option>
+                        </select>
+                        <button class="btn btn-search" onclick="loadAdminShifts()">シフト表を表示</button>
+                        <button class="btn btn-edit" id="btnShiftEditMode" onclick="toggleShiftEditMode()">修正</button>
+                        <button class="btn btn-save" id="btnShiftSaveMode" onclick="saveAllShiftEdits()">決定</button>
+                    </div>
+                    
+                    <div class="shift-table-wrap">
+                        <table class="admin-table" id="shiftMainTable" style="min-width: 1000px;">
+                            <thead><tr id="shiftTheadRow"></tr></thead>
+                            <tbody id="shiftTbody"><tr><td>シフト表を表示を押してください</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="viewStaff" class="view-section">
+                <div class="dashboard-card">
+                    <h3 style="margin-top:0; color:var(--primary); font-size:1.1em;">スタッフ追加</h3>
+                    <div class="filter-bar row-wrap">
+                        <input type="text" id="newStaffId" placeholder="ID (例: yamada)" style="width:48%;">
+                        <input type="number" id="newStaffOrder" placeholder="番号(例: 1)" style="width:48%;">
+                        <input type="text" id="newStaffName" placeholder="名前 (例: 山田 次郎)" style="width:100%;">
+                        <select id="newStaffRole" style="width:100%;"><option value="圃場スタッフ">圃場スタッフ</option><option value="販売スタッフ">販売スタッフ</option></select>
+                        <button class="btn btn-search" onclick="addStaff()">登録</button>
+                    </div>
+                    <h3 style="margin-top:20px; color:var(--primary); font-size:1.1em;">スタッフ一覧</h3>
+                    <div class="table-responsive">
+                        <table class="admin-table">
+                            <thead><tr><th>ID</th><th>番号</th><th>名前</th><th>担当</th><th>専用URL / 操作</th></tr></thead>
+                            <tbody id="staffTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <nav class="bottom-nav">
+        <div class="nav-item" onclick="switchView('viewHome', this)">ホーム</div>
+        <div class="nav-item active" onclick="switchView('viewAttendance', this)">勤怠管理</div>
+        <div class="nav-item" onclick="switchView('viewShift', this)">シフト表</div>
+        <div class="nav-item" onclick="switchView('viewStaff', this)">スタッフ</div>
+    </nav>
+</div>
+
+<div id="historyCalendarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:3000; align-items:center; justify-content:center;">
+    <div style="background:#fff; width:90%; max-width:400px; border-radius:12px; padding:20px; box-shadow:0 5px 15px rgba(0,0,0,0.3);">
+        <h3 id="calStaffName" style="margin-top:0; color:var(--primary); text-align:center;"></h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; padding:10px; background:#f4f6f8; border-radius:8px;">
+            <button onclick="changeHistMonth(-1)" style="border:none; background:none; font-size:1.5em; color:var(--primary); cursor:pointer;">◀</button>
+            <span id="histCalMonth" style="font-weight:bold; font-size:1.1em;">2026年 4月</span>
+            <button onclick="changeHistMonth(1)" style="border:none; background:none; font-size:1.5em; color:var(--primary); cursor:pointer;">▶</button>
+        </div>
+        <table style="width:100%; border-collapse:collapse; text-align:center; font-size:0.9em;">
+            <thead><tr><th style="color:#d32f2f; padding:5px;">日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style="color:#1976d2;">土</th></tr></thead>
+            <tbody id="histCalBody">
+                <tr><td></td><td></td><td></td><td>1<br><span style="color:green;font-size:0.7em;">出</span></td><td>2<br><span style="color:green;font-size:0.7em;">出</span></td><td>3<br><span style="color:green;font-size:0.7em;">出</span></td><td>4</td></tr>
+                <tr><td>5</td><td>6<br><span style="color:green;font-size:0.7em;">出</span></td><td>7<br><span style="color:green;font-size:0.7em;">出</span></td><td>8<br><span style="color:green;font-size:0.7em;">出</span></td><td>9<br><span style="color:green;font-size:0.7em;">出</span></td><td>10<br><span style="color:green;font-size:0.7em;">出</span></td><td>11</td></tr>
+                <tr><td>12</td><td>13<br><span style="color:green;font-size:0.7em;">出</span></td><td>14<br><span style="color:green;font-size:0.7em;">出</span></td><td>15<br><span style="color:green;font-size:0.7em;">出</span></td><td>16<br><span style="color:green;font-size:0.7em;">出</span></td><td>17<br><span style="color:green;font-size:0.7em;">出</span></td><td>18</td></tr>
+                <tr><td>19</td><td>20<br><span style="color:green;font-size:0.7em;">出</span></td><td>21<br><span style="color:green;font-size:0.7em;">出</span></td><td>22<br><span style="color:green;font-size:0.7em;">出</span></td><td>23<br><span style="color:green;font-size:0.7em;">出</span></td><td>24<br><span style="color:green;font-size:0.7em;">出</span></td><td>25</td></tr>
+                <tr><td>26</td><td>27<br><span style="color:green;font-size:0.7em;">出</span></td><td>28<br><span style="color:green;font-size:0.7em;">出</span></td><td>29<br><span style="color:green;font-size:0.7em;">出</span></td><td>30<br><span style="color:green;font-size:0.7em;">出</span></td><td></td><td></td></tr>
+            </tbody>
+        </table>
+        <button onclick="closeHistoryCalendar()" style="width:100%; margin-top:20px; padding:12px; background:#e0e0e0; color:#333; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">閉じる</button>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = { apiKey: "AIzaSyC7HFMZyPqgBJ8gi_1fbiQ50DxmntqKX_U", authDomain: "nakase-farm.firebaseapp.com", projectId: "nakase-farm", storageBucket: "nakase-farm.firebasestorage.app", messagingSenderId: "429227214160", appId: "1:429227214160:web:41551527473610221d9855" };
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    let globalStaffList = {}; 
+    let currentAggregatedData = {}; 
+    let isEditMode = false; 
+    let isShiftEditMode = false;
+    let tempShiftData = {};
+
+    window.onload = () => {
+        initApp();
+    };
+
+    function switchView(viewId, menuElement) {
+        document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+        document.getElementById(viewId).classList.add('active');
+        
+        document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(el => {
+            if(el.getAttribute('onclick') && el.getAttribute('onclick').includes(viewId)) {
+                el.classList.add('active');
+            }
+        });
+
+        const titleText = menuElement.innerText.trim();
+        document.getElementById('pageTitle').innerText = titleText;
+        
+        if(viewId === 'viewShift') {
+            const sm = document.getElementById('shiftFilterMonth').value;
+            if(sm) loadAdminShifts();
+        }
+    }
+
+    function initApp() {
+        const now = new Date();
+        const yyyymm = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+        document.getElementById('filterMonth').value = yyyymm;
+        
+        let nextM = now.getMonth() + 2; let nextY = now.getFullYear();
+        if(nextM > 12) { nextM = 1; nextY++; }
+        document.getElementById('shiftFilterMonth').value = `${nextY}-${String(nextM).padStart(2,'0')}`;
+
+        db.collection('system').doc('staff').onSnapshot(doc => {
+            if (doc.exists) {
+                let rawData = doc.data().data || {}; globalStaffList = {};
+                for (let key in rawData) {
+                    if (typeof rawData[key] === 'string') globalStaffList[key] = { name: rawData[key], role: "圃場スタッフ" };
+                    else globalStaffList[key] = rawData[key];
+                }
+            }
+            updateStaffDropdown(); renderStaffTable();
+        });
+    }
+
+    function updateStaffDropdown() {
+        const select = document.getElementById('filterStaff'); const currentVal = select.value;
+        select.innerHTML = '<option value="all">全員を表示</option>';
+        for (const [id, data] of Object.entries(globalStaffList)) {
+            const opt = document.createElement('option'); opt.value = id; opt.innerText = `${data.name} (${data.role})`; select.appendChild(opt);
+        }
+        select.value = currentVal || 'all';
+    }
+
+    function renderStaffTable() {
+        const tbody = document.getElementById('staffTbody'); tbody.innerHTML = '';
+        const targetAppUrl = window.location.origin + '/kintai/';
+
+        // スタッフを「担当ごと」に分け、その中で「番号順」にソート
+        const staffArray = Object.entries(globalStaffList).map(([id, data]) => ({
+            id: id, ...data, order: (data.order !== undefined && data.order !== "") ? parseInt(data.order) : 999
+        })).sort((a, b) => {
+            if (a.role !== b.role) return a.role === '圃場スタッフ' ? -1 : 1;
+            return a.order - b.order;
+        });
+
+        for (const staff of staffArray) {
+            const url = `${targetAppUrl}?user=${staff.id}`;
+            const roleBadge = staff.role === '販売スタッフ' ? '<span class="badge bg-green">販売</span>' : '<span class="badge bg-orange">圃場</span>';
+            const orderDisp = (staff.order !== 999) ? staff.order : '-';
+            tbody.innerHTML += `
+                <tr>
+                    <td style="font-weight:bold;">${staff.id}</td>
+                    <td style="font-weight:bold; color:var(--primary);">${orderDisp}</td>
+                    <td style="font-weight:bold; font-size:1.1em;">${staff.name}</td>
+                    <td>${roleBadge}</td>
+                    <td style="text-align:left;">
+                        <div style="margin-bottom:8px; display:flex; gap:5px; flex-wrap:wrap;">
+                            <button class="btn-copy" onclick="copyToClipboard('${url}')">URLコピー</button>
+                            <button class="btn btn-search" style="padding:8px; font-size:0.85em;" onclick="openHistoryCalendar('${staff.id}', '${staff.name}')">履歴確認</button>
+                        </div>
+                        <button class="btn btn-save" style="display:inline-block; padding:6px 12px; font-size:0.8em; width:100%;" onclick="deleteStaff('${staff.id}')">削除</button>
+                    </td>
+                </tr>`;
+        }
+    }
+    
+    function addStaff() { 
+        const id = document.getElementById('newStaffId').value.trim(); 
+        const orderStr = document.getElementById('newStaffOrder').value.trim();
+        const name = document.getElementById('newStaffName').value.trim(); 
+        const role = document.getElementById('newStaffRole').value;
+        const order = orderStr ? parseInt(orderStr, 10) : 999;
+
+        if (!id || !name) return alert("IDと名前を入力してください"); 
+        if (globalStaffList[id]) return alert("IDが重複しています");
+        
+        globalStaffList[id] = { name: name, role: role, order: order }; 
+        db.collection('system').doc('staff').set({ data: globalStaffList }).then(() => { 
+            alert("登録完了しました"); 
+            document.getElementById('newStaffId').value=''; 
+            document.getElementById('newStaffOrder').value=''; 
+            document.getElementById('newStaffName').value=''; 
+        });
+    }
+    
+    function deleteStaff(id) { if (!confirm(`削除しますか？`)) return; delete globalStaffList[id]; db.collection('system').doc('staff').set({ data: globalStaffList }); }
+    function copyToClipboard(text) { navigator.clipboard.writeText(text).then(() => alert("コピーしました！LINE等に貼り付けてください。")); }
+
+    /* カレンダーモーダル用関数 */
+    function openHistoryCalendar(staffId, staffName) {
+        document.getElementById('historyCalendarModal').style.display = 'flex';
+        document.getElementById('calStaffName').innerText = staffName + ' の履歴';
+    }
+    function closeHistoryCalendar() {
+        document.getElementById('historyCalendarModal').style.display = 'none';
+    }
+    function changeHistMonth(delta) {
+        alert("クラウドから過去の履歴データを取得します (現在デモ表示です)");
+    }
+
+    async function loadAdminShifts() {
+        const monthVal = document.getElementById('shiftFilterMonth').value; 
+        const roleFilter = document.getElementById('shiftFilterRole').value;
+        if(!monthVal) return alert('月を選択してください');
+        
+        const [year, month] = monthVal.split('-');
+        const daysInMonth = new Date(year, month, 0).getDate();
+        const days = ['日','月','火','水','木','金','土'];
+        
+        const theadRow = document.getElementById('shiftTheadRow');
+        theadRow.innerHTML = '<th class="shift-header-col">スタッフ</th>';
+        for(let d=1; d<=daysInMonth; d++) {
+            const dateObj = new Date(year, month-1, d);
+            const dayStr = days[dateObj.getDay()];
+            let color = '#555'; if(dateObj.getDay()===0) color='#D32F2F'; if(dateObj.getDay()===6) color='#1976D2';
+            theadRow.innerHTML += `<th style="min-width:30px; color:${color}; font-size:0.8em; padding:8px 2px;">${d}<br>${dayStr}</th>`;
+        }
+        
+        const tbody = document.getElementById('shiftTbody');
+        tbody.innerHTML = '<tr><td colspan="32">データ取得中...</td></tr>';
+        
+        try {
+            const snapshot = await db.collection('shifts').where('month', '==', monthVal).get();
+            tempShiftData = {}; 
+            snapshot.forEach(doc => { tempShiftData[doc.data().staffId] = doc.data().shifts || {}; });
+            
+            isShiftEditMode = false;
+            document.getElementById('btnShiftEditMode').style.display = 'inline-block';
+            document.getElementById('btnShiftSaveMode').style.display = 'none';
+            renderShiftTableBody(daysInMonth, roleFilter);
+        } catch(e) { tbody.innerHTML = '<tr><td colspan="32" style="color:red;">取得失敗しました。</td></tr>'; }
+    }
+
+    function renderShiftTableBody(daysInMonth, roleFilter) {
+        const tbody = document.getElementById('shiftTbody'); tbody.innerHTML = '';
+        let hasData = false;
+        
+        // シフト表も「担当ごと」の「番号順」にソート
+        const sortedStaff = Object.entries(globalStaffList).map(([id, data]) => ({
+            id: id, ...data, order: (data.order !== undefined && data.order !== "") ? parseInt(data.order) : 999
+        })).sort((a, b) => {
+            if (a.role !== b.role) return a.role === '圃場スタッフ' ? -1 : 1;
+            return a.order - b.order;
+        });
+
+        const tableContainer = document.getElementById('shiftMainTable');
+        if(isShiftEditMode) tableContainer.classList.add('edit-mode-active');
+        else tableContainer.classList.remove('edit-mode-active');
+
+        for (const staff of sortedStaff) {
+            if (roleFilter !== 'all' && staff.role !== roleFilter) continue;
+            hasData = true;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td class="shift-name-col"><div style="font-weight:bold; font-size:1em; color:var(--primary);">${staff.name}</div></td>`;
+            
+            const staffShifts = tempShiftData[staff.id] || {};
+            for(let d=1; d<=daysInMonth; d++) {
+                const dayKey = String(d).padStart(2, '0');
+                const val = staffShifts[dayKey] || '';
+                let bgColor = '#fff'; let fontColor = '#ccc';
+                if(val.startsWith('〇')) { bgColor = '#e8f5e9'; fontColor = '#2E7D32'; }
+                else if(val.startsWith('✖')) { bgColor = '#ffebee'; fontColor = '#c62828'; }
+                else if(val.startsWith('△')) { bgColor = '#fff3e0'; fontColor = '#ef6c00'; }
+                
+                const td = document.createElement('td');
+                td.id = `scell_${staff.id}_${dayKey}`;
+                td.style.backgroundColor = bgColor; td.style.color = fontColor; td.style.fontWeight = 'bold'; td.style.fontSize = '1.1em';
+                td.innerText = val || '-';
+                
+                if(isShiftEditMode) {
+                    td.className = 'shift-edit-cell';
+                    td.onclick = () => cycleShiftCell(staff.id, dayKey);
+                }
+                tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+        }
+        if(!hasData) tbody.innerHTML = '<tr><td colspan="32">表示対象がいません</td></tr>';
+    }
+
+    function toggleShiftEditMode() {
+        if (Object.keys(tempShiftData).length === 0 && !confirm("現在の条件で編集を開始しますか？")) return;
+        isShiftEditMode = !isShiftEditMode;
+        const monthVal = document.getElementById('shiftFilterMonth').value;
+        const [year, month] = monthVal.split('-');
+        document.getElementById('btnShiftEditMode').style.display = isShiftEditMode ? 'none' : 'inline-block';
+        document.getElementById('btnShiftSaveMode').style.display = isShiftEditMode ? 'inline-block' : 'none';
+        renderShiftTableBody(new Date(year, month, 0).getDate(), document.getElementById('shiftFilterRole').value);
+    }
+
+    function cycleShiftCell(staffId, dayKey) {
+        if(!tempShiftData[staffId]) tempShiftData[staffId] = {};
+        const current = tempShiftData[staffId][dayKey] || '';
+        let next = '';
+        if(current === '') next = '〇'; else if(current.startsWith('〇')) next = '✖'; else if(current.startsWith('✖')) next = '△'; else if(current.startsWith('△')) next = '';
+        tempShiftData[staffId][dayKey] = next;
+
+        const td = document.getElementById(`scell_${staffId}_${dayKey}`);
+        let bgColor = '#fff'; let fontColor = '#ccc';
+        if(next === '〇') { bgColor = '#e8f5e9'; fontColor = '#2E7D32'; } else if(next === '✖') { bgColor = '#ffebee'; fontColor = '#c62828'; } else if(next === '△') { bgColor = '#fff3e0'; fontColor = '#ef6c00'; }
+        td.style.backgroundColor = bgColor; td.style.color = fontColor; td.innerText = next || '-';
+    }
+
+    async function saveAllShiftEdits() {
+        const monthVal = document.getElementById('shiftFilterMonth').value;
+        const saveBtn = document.getElementById('btnShiftSaveMode');
+        saveBtn.innerText = "保存中..."; saveBtn.disabled = true;
+
+        try {
+            const batch = db.batch();
+            for (const staffId in tempShiftData) {
+                const ref = db.collection('shifts').doc(`${staffId}_${monthVal}`);
+                batch.set(ref, { staffId: staffId, staffName: globalStaffList[staffId]?.name || '不明', month: monthVal, shifts: tempShiftData[staffId], updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+            }
+            await batch.commit(); alert("保存しました！"); isShiftEditMode = false; loadAdminShifts(); 
+        } catch(e) { alert("保存に失敗しました。"); } finally { saveBtn.innerText = "決定"; saveBtn.disabled = false; }
+    }
+
+    async function loadAttendance() {
+        const monthVal = document.getElementById('filterMonth').value; const staffFilter = document.getElementById('filterStaff').value;
+        if(!monthVal) return; const [year, month] = monthVal.split('-'); const startDate = new Date(year, month - 1, 1); const endDate = new Date(year, month, 0, 23, 59, 59);
+        const tbody = document.getElementById('attendanceTbody'); tbody.innerHTML = '<tr><td colspan="9">データ取得中...</td></tr>';
+        isEditMode = false; document.getElementById('btnEditMode').style.display = 'inline-block'; document.getElementById('btnSaveMode').style.display = 'none';
+        try {
+            const snapshot = await db.collection("attendance").where("timestamp", ">=", startDate).where("timestamp", "<=", endDate).orderBy("timestamp", "asc").get();
+            currentAggregatedData = {};
+            snapshot.forEach(doc => {
+                const data = doc.data(); if(!data.timestamp) return; if(staffFilter !== 'all' && data.staffId !== staffFilter) return;
+                const dateObj = data.timestamp.toDate(); const dateKey = `${dateObj.getFullYear()}-${String(dateObj.getMonth()+1).padStart(2,'0')}-${String(dateObj.getDate()).padStart(2,'0')}`;
+                const key = `${dateKey}_${data.staffId}`;
+                if(!currentAggregatedData[key]) currentAggregatedData[key] = { dateStr: dateKey, staffId: data.staffId, staffName: data.staffName, in: '', inId: null, inEdited: false, out: '', outId: null, outEdited: false, breakStart: '', breakStartId: null, breakStartEdited: false, breakEnd: '', breakEndId: null, breakEndEdited: false, noBreak: false };
+                const timeStr = `${String(dateObj.getHours()).padStart(2,'0')}:${String(dateObj.getMinutes()).padStart(2,'0')}`; const isEdited = (data.location === "管理者修正"); 
+                if(data.type === '出勤') { currentAggregatedData[key].in = timeStr; currentAggregatedData[key].inId = doc.id; currentAggregatedData[key].inEdited = isEdited; }
+                if(data.type === '退勤') { currentAggregatedData[key].out = timeStr; currentAggregatedData[key].outId = doc.id; currentAggregatedData[key].noBreak = data.noBreakDeclared || false; currentAggregatedData[key].outEdited = isEdited; }
+                if(data.type === '休憩開始') { currentAggregatedData[key].breakStart = timeStr; currentAggregatedData[key].breakStartId = doc.id; currentAggregatedData[key].breakStartEdited = isEdited; }
+                if(data.type === '休憩終了') { currentAggregatedData[key].breakEnd = timeStr; currentAggregatedData[key].breakEndId = doc.id; currentAggregatedData[key].breakEndEdited = isEdited; }
+            });
+            renderAttendanceTable();
+        } catch(e) { tbody.innerHTML = '<tr><td colspan="9" style="color:red;">取得失敗</td></tr>'; }
+    }
+    function renderAttendanceTable() {
+        const tbody = document.getElementById('attendanceTbody'); tbody.innerHTML = ''; const keys = Object.keys(currentAggregatedData).sort(); 
+        if(keys.length === 0) return tbody.innerHTML = '<tr><td colspan="9">データはありません</td></tr>';
+        const getDisp = (time, isEdited) => (!time ? '-' : isEdited ? `<span style="color:#D32F2F; font-weight:bold;">${time}</span>` : time);
+        const getInput = (id, time, isEdited) => `<input type="text" id="${id}" class="edit-input" value="${time}" placeholder="00:00" autocomplete="off" style="${isEdited ? 'color:#D32F2F; font-weight:bold;' : ''}" oninput="this.style.color='#D32F2F'; this.style.fontWeight='bold';">`;
+        keys.forEach(key => {
+            const row = currentAggregatedData[key]; const workHours = calcWorkHours(row); const errorBadge = (!row.in || !row.out) ? '<span class="badge bg-red">漏れ</span>' : '';
+            let inHtml, bsHtml, beHtml, outHtml, nbHtml;
+            if (isEditMode) { inHtml = getInput(`in_${key}`, row.in, row.inEdited); bsHtml = getInput(`bs_${key}`, row.breakStart, row.breakStartEdited); beHtml = getInput(`be_${key}`, row.breakEnd, row.breakEndEdited); outHtml = getInput(`out_${key}`, row.out, row.outEdited); nbHtml = `<input type="checkbox" id="nb_${key}" class="edit-checkbox" ${row.noBreak ? 'checked' : ''}>`; } 
+            else { inHtml = getDisp(row.in, row.inEdited); bsHtml = getDisp(row.breakStart, row.breakStartEdited); beHtml = getDisp(row.breakEnd, row.breakEndEdited); outHtml = getDisp(row.out, row.outEdited); nbHtml = row.noBreak ? '<span class="badge bg-red">無</span>' : '-'; }
+            tbody.innerHTML += `<tr><td>${row.dateStr.slice(5)}</td><td style="font-weight:bold;">${row.staffName}</td><td>${inHtml}</td><td>${bsHtml}</td><td>${beHtml}</td><td>${outHtml}</td><td>${nbHtml}</td><td style="font-weight:bold; color:var(--primary);">${workHours}h</td><td>${errorBadge}</td></tr>`;
+        });
+    }
+    function calcWorkHours(row) {
+        if(!row.in || !row.out) return "-"; const toMins = t => { const [h,m] = t.split(':'); return parseInt(h)*60 + parseInt(m); };
+        let work = toMins(row.out) - toMins(row.in); let brk = 0;
+        if(row.breakStart && row.breakEnd) brk = toMins(row.breakEnd) - toMins(row.breakStart); if(row.noBreak) brk = 0; 
+        let actual = work - brk; return actual < 0 ? "0.00" : (actual / 60).toFixed(2);
+    }
+    function toggleEditMode() { if (Object.keys(currentAggregatedData).length === 0) return alert("データがありません"); isEditMode = true; document.getElementById('btnEditMode').style.display = 'none'; document.getElementById('btnSaveMode').style.display = 'inline-block'; renderAttendanceTable(); }
+    function formatTimeInput(val) { if(!val) return ''; let t = val.replace(/[^0-9:]/g, ''); if(t.length === 3 && !t.includes(':')) t = '0' + t.substring(0,1) + ':' + t.substring(1); if(t.length === 4 && !t.includes(':')) t = t.substring(0,2) + ':' + t.substring(2); const p = t.split(':'); if(p.length === 2) return `${p[0].padStart(2,'0')}:${p[1].padStart(2,'0')}`; return t; }
+    async function saveAllEdits() {
+        const saveBtn = document.getElementById('btnSaveMode'); saveBtn.innerText = "保存中..."; saveBtn.disabled = true;
+        try {
+            for (const key of Object.keys(currentAggregatedData)) {
+                const row = currentAggregatedData[key];
+                const newIn = formatTimeInput(document.getElementById(`in_${key}`).value); const newBStart = formatTimeInput(document.getElementById(`bs_${key}`).value); const newBEnd = formatTimeInput(document.getElementById(`be_${key}`).value); const newOut = formatTimeInput(document.getElementById(`out_${key}`).value); const newNoBreak = document.getElementById(`nb_${key}`).checked;
+                if (row.in !== newIn || row.breakStart !== newBStart || row.breakEnd !== newBEnd || row.out !== newOut || row.noBreak !== newNoBreak) {
+                    await processEditRecord(row.inId, newIn, '出勤', row.staffId, row.staffName, row.dateStr, false); await processEditRecord(row.breakStartId, newBStart, '休憩開始', row.staffId, row.staffName, row.dateStr, false); await processEditRecord(row.breakEndId, newBEnd, '休憩終了', row.staffId, row.staffName, row.dateStr, false); await processEditRecord(row.outId, newOut, '退勤', row.staffId, row.staffName, row.dateStr, newNoBreak);
+                }
+            }
+            saveBtn.innerText = "決定"; saveBtn.disabled = false; loadAttendance(); 
+        } catch(e) { alert("エラーが発生しました。"); saveBtn.innerText = "決定"; saveBtn.disabled = false; }
+    }
+    async function processEditRecord(docId, timeStr, type, staffId, staffName, dateStr, noBreak) {
+        const coll = db.collection('attendance'); if (!timeStr) { if (docId) await coll.doc(docId).delete(); return; }
+        const jsDate = new Date(`${dateStr}T${timeStr}:00`); const ts = firebase.firestore.Timestamp.fromDate(jsDate);
+        const data = { staffId: staffId, staffName: staffName, type: type, timestamp: ts, location: "管理者修正", noBreakDeclared: noBreak };
+        if (docId) { await coll.doc(docId).update(data); } else { await coll.add(data); }
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#d32f2f">
+<link rel="manifest" href="./manifest.json?v=23">
+
+<title>ナカセ農園 送り管理システム</title>
+<link rel="icon" href="https://placehold.jp/24/d32f2f/ffffff/192x192.png?text=Shipping">
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanilla-autokana@1.1.2/dist/vanilla-autokana.min.js"></script>
+
+<style>
+    :root {
+        --primary-color: #d32f2f;
+        --secondary-color: #2e7d32;
+        --bg-color: #f5f5f5;
+        --card-bg: #ffffff;
+        --border-color: #ddd;
+        --slip-bg: #fff5f5;
+        --slip-border: #E53935;
+    }
+    body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: var(--bg-color); margin: 0; padding: 0; color: #333; overflow-x: hidden; }
+    .hidden { display: none !important; }
+
+    .container { max-width: 1400px; margin: 0 auto; padding: 15px; }
+
+    .header { width: 100%; background: white; color: var(--text-color); padding: 10px 20px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 12px; border-left: 8px solid var(--primary-color); box-sizing: border-box; flex-shrink: 0; flex-wrap: wrap; gap:10px;}
+    .header h1 { margin: 0; font-size: 1.4em; color: var(--primary-color); display: flex; align-items: center; gap: 10px;}
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+
+    .main-nav { display: flex; gap: 8px; margin-bottom: 15px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px;}
+    .tab-main { flex: 2; min-width: 140px; padding: 15px 10px; font-size: 1.2em; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; background: #e0e0e0; color: #666; transition: 0.3s; }
+    .tab-sub { flex: 1; min-width: 100px; padding: 10px 5px; font-size: 0.95em; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; background: #e0e0e0; color: #666; transition: 0.3s; }
+    .tab-main.active, .tab-sub.active { background: var(--secondary-color); color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+
+    .card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 15px; }
+    .section-title { font-size: 1.1em; font-weight: bold; color: var(--secondary-color); margin-top: 0; margin-bottom: 10px; border-bottom: 2px solid #eee; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+
+    .search-bar-wrap { display: flex; gap: 10px; margin-bottom: 20px; max-width: 600px; }
+    .search-bar-wrap input { flex: 1; font-size: 1.2em; padding: 12px; border: 2px solid var(--border-color); border-radius: 8px; }
+    .btn-search { padding: 12px 30px; font-size: 1.2em; font-weight: bold; background: var(--primary-color); color: white; border: none; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+    .btn-search:active { transform: scale(0.95); }
+    .btn-clear-search { padding: 12px 20px; font-size: 1.2em; font-weight: bold; background: #9e9e9e; color: white; border: none; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+    .btn-clear-search:active { transform: scale(0.95); }
+
+    .orderer-card { background: var(--slip-bg); border: 2px solid var(--slip-border); border-radius: 8px; padding: 10px 15px; margin-bottom: 15px; box-shadow: 2px 3px 6px rgba(0,0,0,0.1); transition: background 0.3s, border-color 0.3s; }
+    .dest-item { background: var(--slip-bg); border: 2px solid var(--slip-border); border-radius: 8px; padding: 12px; margin-bottom: 20px; box-shadow: 2px 3px 6px rgba(0,0,0,0.1); transition: background 0.3s, border-color 0.3s; }
+    .dest-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--slip-border); padding-bottom: 6px; margin-bottom: 10px; transition: border-color 0.3s; }
+    .dest-title { font-size: 1.2em; font-weight: bold; color: #333; }
+
+    .form-group { display: flex; flex-direction: column; gap: 2px; }
+    .label-badge { font-size: 0.75em; font-weight: bold; color: #333; background: #e0e0e0; display: inline-block; padding: 2px 6px; border-radius: 4px; width: fit-content; margin-bottom: 2px;}
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #999; border-radius: 4px; font-size: 1em; font-family: inherit; background: white;}
+    input:focus, textarea:focus { outline: none; border-color: var(--primary-color); background: #fffde7; }
+
+    .accounting-area { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 8px; }
+
+    .copy-btn { font-size: 0.85em; background: #f0f0f0; border: 1px solid #ccc; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; color: #555; transition: 0.1s;}
+    .copy-btn:hover { background: #e0e0e0; }
+    .copy-btn:active { transform: scale(0.95); }
+
+    .btn-back { display: inline-block; background: #e0e0e0; border: none; padding: 10px 20px; border-radius: 8px; font-weight: bold; font-size: 1.1em; cursor: pointer; color: #333; margin-bottom: 15px; transition: 0.2s;}
+    .btn-back:hover { background: #d5d5d5; }
+
+    .btn-add-dest { width: 100%; padding: 12px; font-size: 1.1em; font-weight: bold; background: #e3f2fd; color: #1976D2; border: 2px dashed #1976D2; border-radius: 8px; cursor: pointer; transition: 0.2s; margin-bottom: 20px;}
+    .btn-add-dest:hover { background: #bbdefb; }
+
+    .btn-select-product { width: 100%; padding: 8px; background: #fff; border: 2px solid var(--primary-color); color: var(--primary-color); border-radius: 4px; font-weight: bold; cursor: pointer; text-align: center; font-size: 0.95em; transition: 0.1s;}
+    .btn-select-product.active { background: #E53935; color: white; border-color: #C62828;}
+    .btn-select-product:active { transform: scale(0.98); }
+
+    .btn-submit { background: var(--primary-color); color: white; border: none; padding: 15px 50px; font-size: 1.4em; font-weight: bold; border-radius: 50px; cursor: pointer; box-shadow: 0 4px 10px rgba(211, 47, 47, 0.4); transition: 0.2s; }
+    .btn-submit:active { transform: translateY(3px); box-shadow: none; }
+    .btn-submit-new { background: #1976D2; color: white; border: none; padding: 15px 40px; font-size: 1.3em; font-weight: bold; border-radius: 50px; cursor: pointer; box-shadow: 0 4px 10px rgba(25, 118, 210, 0.4); transition: 0.2s; }
+
+    .btn-export { padding: 10px 15px; font-weight: bold; color: white; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; font-size: 1em; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+    .btn-export:active { transform: scale(0.95); box-shadow: none; }
+    .btn-export.yamato { background: #8E24AA; }
+    .btn-export.yupack { background: #E53935; }
+
+    .order-table-wrap { overflow-x: auto; }
+    .order-table { width: 100%; border-collapse: collapse; min-width: 900px; }
+    .order-table th, .order-table td { padding: 10px; border: 1px solid #eee; text-align: left; font-size: 0.95em; vertical-align: middle;}
+    .order-table th { background: #e3f2fd; color: #1565C0; font-weight: bold; white-space: nowrap; }
+
+    .filter-row th { background: #fdfdfd; padding: 6px 10px; }
+    .filter-row input[type="text"], .filter-row select { width: 100%; box-sizing: border-box; padding: 6px; font-size: 0.9em; border: 1px solid #ccc; border-radius: 4px; }
+
+    .clickable-row { cursor: pointer; transition: background 0.2s; }
+    .clickable-row:hover { background: #f0f8ff !important; }
+    .clickable-row:active { background: #e3f2fd !important; }
+
+    .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 0.85em; font-weight: bold; color: white; display: inline-block; text-align: center; min-width: 60px;}
+    .status-badge.red { background: #d32f2f; }
+    .status-badge.green { background: #388e3c; }
+    .status-badge.gray { background: #757575; }
+
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.6); display: none; justify-content: center; align-items: center; z-index: 2000; flex-direction: row;}
+    .modal-content { background: #fff; width: 95%; max-width: 800px; height: 95vh; max-height: 900px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); overflow: hidden; display: flex; flex-direction: column; }
+
+    .prod-modal-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; border-bottom: 1px solid #eee; }
+    .prod-modal-name { font-weight: bold; font-size: 1.1em; color: #333; }
+    .prod-modal-controls { display: flex; align-items: center; gap: 15px; }
+    .prod-btn { width: 36px; height: 36px; border-radius: 50%; border: none; background: #e0e0e0; font-size: 1.4em; font-weight: bold; cursor: pointer; color: #333; display: flex; align-items: center; justify-content: center;}
+    .prod-btn.plus { background: var(--primary-color); color: white; }
+    .prod-count { font-size: 1.3em; font-weight: bold; width: 35px; text-align: center; color: #1976D2;}
+
+    .filter-cal-table { width: 100%; border-collapse: collapse; table-layout: fixed; background: #fff; }
+    .filter-cal-table th { padding: 10px 0; font-size: 0.9em; color: #555; border-bottom: 2px solid #ccc; text-align: center; }
+    .filter-cal-table td { padding: 15px 0; text-align: center; font-size: 1.2em; font-weight: bold; border: 1px solid #eee; cursor: pointer; }
+    .filter-cal-table td:active { background: #f0f0f0; }
+    .filter-cal-table td.selected { background: var(--primary-color); color: white; border-radius: 8px; box-shadow: inset 0 0 0 2px #fff;}
+
+    .date-input-placeholder { color: #757575 !important; }
+    .slip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+    @media (max-width: 800px) { .slip-grid { grid-template-columns: 1fr; } }
+
+    /* テンキーなどの補修デザイン */
+    .tenkey-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; margin-bottom: 15px; }
+    .tenkey-btn { background: #fff; border: 2px solid #ccc; border-radius: 8px; font-size: 1.6em; font-weight: bold; color: #333; padding: 15px 0; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: 0.1s; }
+    .tenkey-btn:active { transform: scale(0.95); background: #e0e0e0; }
+    .tenkey-btn.action { background: #f5f5f5; color: #d32f2f; }
+
+    .split-layout { display: flex; gap: 15px; align-items: stretch; margin-bottom: 20px; }
+    .split-left, .split-right { flex: 1; min-width: 300px; display: flex; flex-direction: column; }
+    @media (max-width: 800px) { .split-layout { flex-direction: column; } }
+
+    .history-table { width: 100%; border-collapse: collapse; font-size: 0.9em; background: white; }
+    .history-table th, .history-table td { padding: 24px 12px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; font-size: 1.2em; }
+    .history-table th { background: #f0f0f0; color: #555; font-weight: bold; position: sticky; top: 0; z-index: 1;}
+    .history-row { cursor: pointer; transition: background 0.2s; user-select: none;}
+    .history-row:hover { background: #e3f2fd; }
+    .history-row:active { background: #bbdefb; }
+
+    .pay-btn { flex:1; padding:6px 5px; border:2px solid #ccc; background:#fff; border-radius:6px; font-weight:bold; color:#555; cursor:pointer; transition:0.2s; font-size:0.9em; }
+    .pay-btn.active { border-color:#FF9800; background:#FF9800; color:#fff; box-shadow: 0 4px 10px rgba(255, 152, 0, 0.3); }
+
+    /* 印刷用スタイル */
+    @media screen { #printArea { display: none; } }
+    @media print {
+        #mainView, .modal-overlay { display: none !important; }
+        #printArea { display: block !important; width: 100%; background: #fff; }
+        @page { size: A4; margin: 15mm; }
+        body { background: #fff; margin: 0; padding: 0; }
+        .print-page { page-break-after: always; color: #000; font-family: "Noto Sans JP", sans-serif; box-sizing: border-box; }
+        .print-page:last-child { page-break-after: auto; }
+        .inv-header { display: flex; justify-content: space-between; margin-bottom: 20px; }
+        .inv-title { text-align: center; font-size: 26px; letter-spacing: 15px; margin: 30px 0; font-weight: bold; }
+        .inv-info-flex { display: flex; justify-content: space-between; margin-bottom: 20px; align-items: flex-end; }
+        .inv-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 0; }
+        .inv-table th, .inv-table td { border: 1px solid #333; padding: 8px 4px; text-align: center; }
+        .inv-table th { background-color: #f5f5f5; }
+        .inv-message { border: 1px solid #333; padding: 15px; font-size: 14px; line-height: 1.8; margin-top: 30px; }
+    }
+    /* ▼ これを追加 ▼ */
+#loginOverlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: var(--bg-color); z-index: 9999;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.login-box {
+    background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    text-align: center; width: 90%; max-width: 350px;
+}
+.login-box input {
+    width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1.1em;
+}
+.login-box button {
+    width: 100%; padding: 12px; background: var(--primary-color); color: white; border: none; border-radius: 6px; font-size: 1.2em; cursor: pointer; font-weight: bold; margin-top: 10px;
+}
+</style>
+</head>
+<body>
+
+<div id="loginOverlay">
+    <div class="login-box">
+        <h2 style="margin-top:0; color:#d32f2f;">📦 送り管理システム</h2>
+        <input type="email" id="loginEmail" value="admin@nakase.com" readonly style="background:#eee; color:#555; outline:none;">
+        <input type="password" id="loginPass" placeholder="パスワードを入力">
+        <button onclick="loginAdmin()">ログイン</button>
+        <div id="loginError" style="color:#E53935; margin-top:15px; font-size:0.9em; font-weight:bold;"></div>
+    </div>
+</div>    
+<div id="mainView">
+    <div class="container">
+
+        <div class="main-nav" style="margin-top: 0;">
+    <button id="tabEntry" class="tab-main active" onclick="switchTab('entry')">📝 送りの受付</button>
+    <button id="tabList" class="tab-main" onclick="switchTab('list')">📊 発送の管理</button>
+    <button id="tabProduct" class="tab-sub" onclick="switchTab('product')">⚙️ 商品</button>
+    <button id="tabShipping" class="tab-sub" onclick="switchTab('shipping')">🚚 送料</button>
+    <button class="tab-sub" style="background:#fff3e0; color:#E65100; border:1px solid #FF9800;" onclick="document.getElementById('importCsvModal').style.display='flex'">🔧 CSV取込</button>
+    <button class="tab-sub" style="flex: 0 0 auto; background:#E53935; color:white; border:none; padding: 10px 20px;" onclick="logoutAdmin()">🚪 ログアウト</button>
+</div>
+
+        <div id="viewEntry">
+            <div id="entrySearchStep">
+                <div class="card" style="padding: 30px 20px; text-align: center;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; max-width:900px; margin: 0 auto 30px auto;">
+                        <h2 style="color: var(--primary-color); margin: 0; font-size: 1.5em;">🔍 注文主を探す</h2>
+                        <span id="customerCountDisplay" style="font-size:0.9em; color:#666; background:#e0e0e0; padding:6px 12px; border-radius:20px; font-weight:bold;">顧客登録数: -- 件</span>
+                    </div>
+                    
+                    <div style="display: flex; gap: 20px; justify-content: center; align-items: stretch; flex-wrap: wrap; max-width: 900px; margin: 0 auto;">
+                        <div style="flex: 1.2; min-width: 280px; max-width: 350px; background: #e3f2fd; border: 2px solid #90caf9; border-radius: 12px; padding: 20px; display:flex; flex-direction:column;">
+                            <label style="display:block; font-weight:bold; color:#1565C0; margin-bottom:10px; font-size:1.1em;">☎ 電話番号で探す</label>
+                            <input type="tel" inputmode="tel" id="searchTelInput" placeholder="ハイフンなしでOK" readonly style="font-size:1.8em; padding:15px; text-align:center; font-weight:bold; letter-spacing:2px; margin-bottom:5px; background:#fff; border:2px solid #1976D2;">
+                            <div class="tenkey-grid">
+                                <button class="tenkey-btn" onclick="addTenkey('1')">1</button>
+                                <button class="tenkey-btn" onclick="addTenkey('2')">2</button>
+                                <button class="tenkey-btn" onclick="addTenkey('3')">3</button>
+                                <button class="tenkey-btn" onclick="addTenkey('4')">4</button>
+                                <button class="tenkey-btn" onclick="addTenkey('5')">5</button>
+                                <button class="tenkey-btn" onclick="addTenkey('6')">6</button>
+                                <button class="tenkey-btn" onclick="addTenkey('7')">7</button>
+                                <button class="tenkey-btn" onclick="addTenkey('8')">8</button>
+                                <button class="tenkey-btn" onclick="addTenkey('9')">9</button>
+                                <button class="tenkey-btn action" onclick="clearTenkey()">C</button>
+                                <button class="tenkey-btn" onclick="addTenkey('0')">0</button>
+                                <button class="tenkey-btn action" onclick="backspaceTenkey()">BS</button>
+                            </div>
+                            <button class="btn-search" style="width:100%; padding:15px; font-size:1.3em; margin-top:auto;" onclick="executeTelSearch()">電話番号で検索</button>
+                        </div>
+
+                        <div style="flex: 1; min-width: 250px; display:flex; flex-direction:column; gap:20px;">
+                            <div style="background: #f3e5f5; border: 2px solid #ce93d8; border-radius: 12px; padding: 20px;">
+                                <label style="display:block; font-weight:bold; color:#6A1B9A; margin-bottom:10px; font-size:1.1em;">フリガナで探す</label>
+                                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                                    <input type="text" inputmode="text" id="searchKanaInput" class="kana-target" placeholder="全角カタカナ" style="flex:1; font-size:1.4em; padding:15px; text-align:center; box-sizing:border-box;" onkeydown="if(event.key==='Enter') executeKanaSearch()" onblur="sanitizeToKatakana(this)">
+                                    <button class="btn-clear-search" style="padding:0 20px; font-size:1.2em; border-radius:8px;" onclick="clearSearchKana()">✖</button>
+                                </div>
+                                <button class="btn-search" style="background:#8E24AA; width:100%; padding:15px; font-size:1.3em;" onclick="executeKanaSearch()">フリガナで検索</button>
+                            </div>
+                            <div style="background: #fff; border: 2px dashed #ccc; border-radius: 12px; padding: 20px; display:flex; flex-direction:column; justify-content:center; align-items:center; flex:1;">
+                                <p style="color:#666; font-weight:bold; margin-top:0; margin-bottom:15px;">まったく初めてのお客様</p>
+                                <button class="btn-submit-new" style="width:100%; padding: 20px; font-size: 1.3em;" onclick="openNewCustomerModal()">➕ 新規登録して作成</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="entryFormStep" class="hidden">
+                <button id="btnBackForm" class="btn-back" style="margin-top: 10px;" onclick="backToSearch()">◀ 検索画面に戻る</button>
+
+                <div class="split-layout">
+                    <div class="split-left">
+                        <div class="dest-item orderer-box" style="height: 100%; border-color:#9e9e9e; background:#f5f5f5; margin-bottom:0;">
+                            
+                            <div class="dest-header" style="border-bottom-color:#ccc; display:flex; justify-content:space-between; align-items:center;">
+                                <span class="dest-title" style="color:#333;">📝 注文主 (お支払い・ご依頼主)</span>
+                                <button id="btnOrdererHistory" class="copy-btn" style="display:none; background:#FFE0B2; color:#E65100; border-color:#FF9800; padding:6px 15px; margin:0; font-weight:bold; font-size:1em;" onclick="openOrdererHistoryModal()">🕒 注文履歴</button>
+                            </div>
+                            
+                            <div style="display: flex; gap: 10px; margin-bottom:8px;">
+                                <div class="form-group" style="width: 140px; margin-bottom:0;">
+                                    <label class="label-badge">☎ 電話番号</label>
+                                    <input type="tel" inputmode="tel" id="orderer_tel" oninput="this.value = toHalfWidthNum(this.value)" onblur="onTelBlur(this); checkMasterMatch('orderer'); checkOrdererHistoryStatus();">
+                                </div>
+                                <div class="form-group" style="flex: 1; margin-bottom:0;">
+                                    <label class="label-badge">氏名</label>
+                                    <input type="text" inputmode="text" id="orderer_name">
+                                </div>
+                                <div class="form-group" style="flex: 1; margin-bottom:0;">
+                                    <label class="label-badge">フリガナ</label>
+                                    <input type="text" inputmode="text" id="orderer_kana" class="kana-target" onblur="checkMasterMatch('orderer')">
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 10px;">
+                                <div class="form-group" style="width: 100px; margin-bottom:0;">
+                                    <label class="label-badge">郵便番号</label>
+                                    <input type="text" inputmode="numeric" id="orderer_zip" oninput="this.value = toHalfWidthNum(this.value); onZipInput(this, 'orderer_addr')">
+                                </div>
+                                <div class="form-group" style="flex: 2; margin-bottom:0;">
+                                    <label class="label-badge">住所</label>
+                                    <input type="text" inputmode="text" id="orderer_addr">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="split-right">
+                        <div class="dest-item orderer-box" style="height: 100%; border-color:#FF9800; background:#FFF3E0; margin-bottom:0; display:flex; flex-direction:column; justify-content:flex-start; position:relative; padding:15px;">
+                            
+                            <div style="display:flex; justify-content:space-between; align-items:center; width:100%; border-bottom:2px solid #FFCC80; padding-bottom:8px; margin-bottom:10px;">
+                                <div style="display:flex; align-items:center; gap:10px;">
+                                    <div style="font-size:1.1em; color:#E65100; font-weight:bold;">💰 お会計</div>
+                                    <div style="display:flex; gap:4px;">
+                                        <button id="btnPayBank" class="pay-btn active" style="padding:4px 10px; font-size:0.85em; margin:0;" onclick="setPaymentMethod('振込')">振込</button>
+                                        <button id="btnPayStore" class="pay-btn" style="padding:4px 10px; font-size:0.85em; margin:0;" onclick="setPaymentMethod('店頭払い')">店頭払い</button>
+                                        <button id="btnPayCod" class="pay-btn" style="padding:4px 10px; font-size:0.85em; margin:0;" onclick="setPaymentMethod('代引き')">代引き</button>
+                                    </div>
+                                </div>
+                                <div id="orderGrandTotalDisplay" style="font-size:1.6em; font-weight:bold; color:#C62828; line-height:1;">¥0</div>
+                            </div>
+                            
+                            <div id="orderGrandTotalBreakdown" style="width:100%; margin-bottom:15px; font-size:0.9em; color:#555;"></div>
+                            
+                            <input type="hidden" id="order_payment_method" value="振込">
+                            
+                            <div style="display:flex; gap:8px; width:100%; margin-top:auto;">
+                                <button id="btnDeleteOrder" class="btn-clear-search" style="background:#d32f2f; display:none; flex:1; padding:10px 5px; font-size:0.95em; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;" onclick="deleteCurrentOrder()">削除</button>
+                                <button class="btn-clear-search" onclick="clearAllForm()" style="background:#757575; flex:1; padding:10px 5px; font-size:0.95em; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">新規</button>
+                                <button id="btnSubmitForm" class="btn-submit" onclick="submitOrder()" style="flex:3; padding:10px; font-size:1.1em; border-radius:6px; border:none; cursor:pointer; font-weight:bold; background:#1976D2; color:white; box-shadow: 0 3px 6px rgba(25, 118, 210, 0.3);">決定して保存</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="destinationsWrapper"></div>
+
+                <button class="btn-add-dest" onclick="addDestination()">➕ 複数箇所に送る場合は「お届け先を追加」</button>
+            </div>
+        </div>
+
+        <div id="viewList" class="hidden">
+            <div class="card">
+                <div class="section-title">
+                    <span>📊 登録済み発送リスト</span>
+                    <div class="export-actions" style="display:flex; gap:10px;">
+                        <button class="btn-submit" style="background:#4CAF50; padding:8px 15px; font-size:1em;" onclick="printSelectedInvoices()">📄 明細を印刷</button>
+                        <button class="btn-export yupack" onclick="exportCSV('yupack')">📮 ゆうパック印刷</button>
+                        <button class="btn-submit" style="background:#FF9800; padding:8px 15px; font-size:1em; box-shadow: 0 2px 4px rgba(0,0,0,0.2);" onclick="alert('これから振込用紙の印刷機能を作ります！')">🏧 振込用紙を印刷</button>
+                    </div>
+                </div>
+                <div class="order-table-wrap">
+                   <table class="order-table">
+    <thead>
+        <tr>
+            <th style="width:40px; text-align:center;"><input type="checkbox" id="selectAll" onchange="toggleAllOrders(this)" style="transform: scale(1.5);"></th>
+            <th style="width:70px; text-align:center;">注文日時</th>
+            <th style="width:120px;">注文主</th>
+            <th style="min-width:220px;">お届け先</th>
+            <th>商品内容</th>
+            <th style="width:90px; text-align:center;">発送日</th>
+            <th style="width:100px; text-align:center;">時間帯</th>
+            <th style="width:50px; text-align:center;">個別</th>
+            <th style="width:90px; text-align:center;">発送状態</th>
+            <th style="width:80px; text-align:center;">入金状態</th>
+        </tr>
+        <tr class="filter-row">
+            <th style="text-align:center; color:#ccc;">-</th>
+            <th style="text-align:center;">
+                <button id="filterDateBtn" class="btn-select-product" style="padding:8px; font-size:1em;" onclick="openDateFilterModal()">📅 日付指定</button>
+            </th>
+            <th><input type="text" id="filter_orderer" placeholder="名前(ひらOK)" oninput="renderOrderList()"></th>
+            <th><input type="text" id="filter_recipient" placeholder="名前(ひらOK)" oninput="renderOrderList()"></th>
+            <th style="text-align:center; color:#ccc;">-</th>
+            <th style="text-align:center; color:#ccc;">-</th>
+            <th style="text-align:center; color:#ccc;">-</th>
+            <th style="text-align:center; color:#ccc;">-</th>
+            <th>
+                <select id="filter_ship" onchange="renderOrderList()">
+                    <option value="">全て</option><option value="発送待ち">発送待ち</option><option value="発送済み">発送済み</option>
+                </select>
+            </th>
+            <th>
+                <select id="filter_payment" onchange="renderOrderList()">
+                    <option value="">全て</option><option value="未入金">未入金</option><option value="済">済</option>
+                </select>
+            </th>
+        </tr>
+    </thead>
+    <tbody id="orderListBody"></tbody>
+</table>
+                </div>
+            </div>
+        </div>
+
+        <div id="viewProduct" class="hidden">
+            <div class="card">
+                <div class="section-title">⚙️ 商品の事前登録 (単価設定)</div>
+                <div style="display:flex; gap:5px; margin-bottom:15px; margin-top:10px;">
+                    <input type="text" inputmode="text" id="newProductName" placeholder="商品名 (例: 1kg箱)" style="flex:2; padding:12px; font-size:1.1em;">
+                    <input type="number" inputmode="numeric" id="newProductPrice" placeholder="単価(円)" style="flex:1; padding:12px; font-size:1.1em;">
+                    <button style="padding:12px 25px; background:#1976D2; color:white; border:none; border-radius:4px; font-weight:bold; font-size:1.1em; cursor:pointer;" onclick="addProductMaster()">追加</button>
+                </div>
+                <ul id="productSettingsList" style="list-style:none; padding:0; margin:0; border: 1px solid #eee; border-radius: 8px;"></ul>
+            </div>
+        </div>
+
+        <div id="viewShipping" class="hidden">
+            <div class="card">
+                <div class="section-title">🚚 送料マスタの設定 (特約運賃)</div>
+                <div class="slip-grid" style="margin-top: 15px;">
+                    <div class="form-group"><label class="label-badge">北海道</label><input type="number" inputmode="numeric" id="rate_Hokkaido"></div>
+                    <div class="form-group"><label class="label-badge">東北</label><input type="number" inputmode="numeric" id="rate_Tohoku"></div>
+                    <div class="form-group"><label class="label-badge">関東・信越</label><input type="number" inputmode="numeric" id="rate_Kanto"></div>
+                    <div class="form-group"><label class="label-badge">北陸・東海</label><input type="number" inputmode="numeric" id="rate_Tokai"></div>
+                    <div class="form-group"><label class="label-badge">近畿</label><input type="number" inputmode="numeric" id="rate_Kinki"></div>
+                    <div class="form-group"><label class="label-badge">中国・四国</label><input type="number" inputmode="numeric" id="rate_Chugoku"></div>
+                    <div class="form-group"><label class="label-badge">九州</label><input type="number" inputmode="numeric" id="rate_Kyushu"></div>
+                    <div class="form-group"><label class="label-badge">沖縄</label><input type="number" inputmode="numeric" id="rate_Okinawa"></div>
+                    <div class="form-group" style="grid-column: 1/-1; margin-top:10px; border-top:2px dashed #ccc; padding-top:15px;">
+                        <label class="label-badge" style="background:#ffebee; color:#c62828;">📦 80サイズ加算額</label><input type="number" inputmode="numeric" id="rate_size80">
+                    </div>
+                    <div class="form-group" style="grid-column: 1/-1;">
+                        <label class="label-badge" style="background:#e3f2fd; color:#1565c0;">❄️ クール便加算額</label><input type="number" inputmode="numeric" id="rate_cool">
+                    </div>
+                </div>
+                <div class="submit-area" style="position:static; margin-top:30px; box-shadow:none; padding:0;">
+                    <button class="btn-submit" style="width:100%; max-width:400px;" onclick="saveShippingRates()">運賃を保存する</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div id="printArea"></div>
+
+<div class="modal-overlay" id="dateFilterModal">
+    <div class="modal-content" style="max-width: 450px; height:auto;">
+        <div style="background:#f5f5f5; padding:15px 20px; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; align-items:center;">
+            <button class="prod-btn" onclick="changeFilterMonth(-1)">◀</button>
+            <h2 id="filterMonthTitle" style="margin:0; font-size:1.4em; color:var(--primary-color);">2026年3月</h2>
+            <button class="prod-btn" onclick="changeFilterMonth(1)">▶</button>
+        </div>
+        <table class="filter-cal-table">
+            <thead><tr><th style="color:#d32f2f;">日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style="color:#1976D2;">土</th></tr></thead>
+            <tbody id="filterCalBody"></tbody>
+        </table>
+        <div style="padding:15px; text-align:center; background:#fafafa; border-top:1px solid #ddd; display:flex; gap:10px;">
+            <button class="btn-clear-search" style="flex:1; padding:12px; font-size:1.1em;" onclick="clearDateFilter()">日付をクリア</button>
+            <button class="btn-back" style="flex:1; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeDateFilterModal()">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="customerEditModal">
+    <div class="modal-content" style="max-width: 600px; height:auto; max-height:90vh;">
+        <div style="background:#f5f5f5; padding:15px 20px; border-bottom:1px solid #ddd;">
+            <h2 id="customerEditTitle" style="margin:0; font-size:1.3em; color:var(--primary-color);">👤 顧客マスタ入力</h2>
+        </div>
+        <div style="padding:20px; overflow-y:auto; flex:1;">
+            <div style="display: flex; gap: 10px; margin-bottom:15px;">
+                <div class="form-group" style="width: 140px;">
+                    <label class="label-badge">☎ 電話番号</label>
+                    <input type="tel" inputmode="tel" id="edit_cus_tel" oninput="this.value = toHalfWidthNum(this.value)" onblur="onTelBlur(this); checkMasterMatch('edit_cus');">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label class="label-badge">氏名</label>
+                    <input type="text" inputmode="text" id="edit_cus_name">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label class="label-badge">フリガナ</label>
+                    <input type="text" inputmode="text" id="edit_cus_kana" class="kana-target" onblur="checkMasterMatch('edit_cus');">
+                </div>
+            </div>
+            <div style="display: flex; gap: 10px; margin-bottom:15px;">
+                <div class="form-group" style="width: 120px;">
+                    <label class="label-badge">郵便番号</label>
+                    <input type="text" inputmode="numeric" id="edit_cus_zip" oninput="this.value = toHalfWidthNum(this.value); onZipInput(this, 'edit_cus_addr')">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label class="label-badge">住所</label>
+                    <input type="text" inputmode="text" id="edit_cus_addr">
+                </div>
+            </div>
+        </div>
+        <div style="padding:15px; text-align:center; background:#fafafa; border-top:1px solid #ddd; display:flex; gap:10px;">
+            <button class="btn-back" style="flex:1; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeCustomerEditModal()">キャンセル</button>
+            <button class="btn-submit" style="flex:2; margin-bottom:0; padding:12px; font-size:1.2em;" onclick="confirmCustomerEdit()">✅ 決定して伝票作成へ</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="customerSelectModal" style="z-index: 2500;">
+    <div class="modal-content" style="max-width: 600px; height:auto; max-height:80vh;">
+        <div style="background:#e3f2fd; padding:15px 20px; border-bottom:1px solid #90caf9;">
+            <h2 style="margin:0; font-size:1.2em; color:#1565C0;">複数見つかりました。該当する方を選択してください。</h2>
+        </div>
+        <div style="padding:10px; overflow-y:auto; flex:1;" id="customerSelectBody"></div>
+        <div style="padding:15px; text-align:center; background:#fafafa; border-top:1px solid #ddd;">
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeCustomerSelectModal()">選択せず、このまま手入力を続ける</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="formSuggestModal" style="z-index: 2500;">
+    <div class="modal-content" style="max-width: 400px; height:auto;">
+        <div style="padding:25px; text-align:center;">
+            <h3 style="color:#1976D2; margin-top:0;">💡 顧客マスタに登録があります</h3>
+            <div id="formSuggestInfo" style="background:#f4f6f8; padding:15px; border-radius:8px; margin-bottom:20px; text-align:left; font-size:1.1em; line-height:1.6; border:1px solid #90caf9;"></div>
+            <button class="btn-submit-new" style="width:100%; margin-bottom:10px; padding:15px; font-size:1.2em;" onclick="applySuggestSingle()">既存の情報を呼び出す</button>
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:15px; font-size:1.1em;" onclick="closeFormSuggest()">このまま手入力を続ける</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="suggestMultiModal" style="z-index: 2500;">
+    <div class="modal-content" style="max-width: 600px; height:auto; max-height:80vh;">
+        <div style="background:#e3f2fd; padding:15px 20px; border-bottom:1px solid #90caf9;">
+            <h2 style="margin:0; font-size:1.2em; color:#1565C0;">複数見つかりました。該当する方を選択してください。</h2>
+        </div>
+        <div style="padding:10px; overflow-y:auto; flex:1;" id="suggestMultiBody"></div>
+        <div style="padding:15px; text-align:center; background:#fafafa; border-top:1px solid #ddd;">
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeSuggestMulti()">選択せず、このまま手入力を続ける</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="ordererHistoryModal" style="z-index: 2550;">
+    <div class="modal-content" style="max-width: 95%; width: 1200px; height:auto; max-height:90vh; padding:0; overflow:hidden; display:flex; flex-direction:column;">
+        <div style="background:#FFE0B2; padding:15px 20px; border-bottom:1px solid #FFb74d;">
+            <h2 style="margin:0; font-size:1.3em; color:#E65100;">📋 この方の過去の注文履歴</h2>
+            <p style="margin:5px 0 0 0; font-size:0.9em; color:#d32f2f;">※該当する行をダブルタップ（ダブルクリック）して選択してください</p>
+        </div>
+        <div style="flex:1; overflow-y:auto; background:white;">
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th style="width:90px;">注文日</th>
+                        <th>お届け先</th>
+                        <th>商品内容</th>
+                        <th style="text-align:right;">合計</th>
+                    </tr>
+                </thead>
+                <tbody id="ordererHistoryModalBody"></tbody>
+            </table>
+        </div>
+        <div style="padding:15px; text-align:center; background:#fafafa; border-top:1px solid #ddd;">
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeOrdererHistoryModal()">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="historyActionModal" style="z-index: 2600;">
+    <div class="modal-content" style="max-width: 450px; height:auto;">
+        <div style="background:#fff3e0; padding:15px 20px; border-bottom:1px solid #FFCC80;">
+            <h2 style="margin:0; font-size:1.2em; color:#E65100;">この注文履歴をどうしますか？</h2>
+        </div>
+        <div style="padding:20px; text-align:center;">
+            <button class="btn-submit" style="width:100%; margin-bottom:15px; font-size:1.2em; background:#1976D2;" onclick="executeHistoryAction('create')">
+                📝 この内容で新規作成する<br><small style="font-size:0.7em; font-weight:normal;">(※発送日はリセットされます)</small>
+            </button>
+            <button class="btn-submit-new" style="width:100%; margin-bottom:20px; font-size:1.2em; background:#FF9800; box-shadow: 0 4px 10px rgba(255, 152, 0, 0.4);" onclick="executeHistoryAction('edit')">
+                ✏️ この過去の伝票自体を修正する
+            </button>
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeHistoryActionModal()">キャンセル (リストに戻る)</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="destHistoryModal">
+    <div class="modal-content" style="max-width: 500px; height:auto; max-height:85vh;">
+        <div style="background:#f5f5f5; padding:15px 20px; border-bottom:1px solid #ddd;">
+            <h2 style="margin:0; font-size:1.3em; color:var(--primary-color);">🕒 過去の登録履歴から選ぶ</h2>
+        </div>
+        <div style="padding:10px; overflow-y:auto; flex:1;" id="destHistoryBody"></div>
+        <div style="padding:15px; text-align:center; background:#fafafa; border-top:1px solid #ddd;">
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeDestHistoryModal()">閉じる</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="productModal">
+    <div class="modal-content" style="max-width: 450px; height:auto; max-height:85vh;">
+        <div style="background:#f5f5f5; padding:15px 20px; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; align-items:center;">
+            <h2 style="margin:0; font-size:1.3em; color:var(--primary-color);">🛒 商品の選択</h2>
+        </div>
+        <div style="padding:10px 20px; overflow-y:auto; flex:1;" id="productModalBody"></div>
+        <div style="padding:20px; text-align:center; background:#fafafa; border-top:1px solid #ddd;">
+            <button class="btn-submit" style="width:100%; padding:15px; font-size:1.3em; margin-bottom:10px;" onclick="confirmProductModal()">決定する</button>
+            <button class="btn-back" style="width:100%; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="closeProductModal()">キャンセル</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="importCsvModal">
+    <div class="modal-content" style="max-width: 500px; height:auto; max-height:90vh;">
+        <div style="background:#fff3e0; padding:15px 20px; border-bottom:1px solid #ddd;">
+            <h2 style="margin:0; font-size:1.3em; color:#E65100;">🔧 産直新鮮組データの一括移行</h2>
+        </div>
+        <div style="padding:20px; overflow-y:auto; flex:1;">
+            <div style="margin:20px 0; padding:15px; background:#f5f5f5; border:2px dashed #FF9800; border-radius:8px; text-align:center;">
+                <input type="file" id="csvFileInput" accept=".csv" style="font-size:1.1em; width:100%;">
+            </div>
+            <div style="text-align:center; margin-bottom:15px;">
+                <button class="btn-submit-new" style="background:#FF9800; padding:10px 30px; font-size:1.1em;" onclick="handleCSVFile()">📄 ファイルを読み込んで確認</button>
+            </div>
+            <div id="csvPreviewCount" style="font-size:1.2em; font-weight:bold; color:#1976D2; text-align:center; margin-bottom:15px;"></div>
+            <div style="text-align:right; margin-top: 30px; border-top: 1px solid #ccc; padding-top: 15px;">
+                <button class="btn-clear-search" style="background:#d32f2f; font-size: 1em; padding: 8px 15px;" onclick="clearCustomerMaster()">🗑️ 顧客マスタを全件リセットする</button>
+            </div>
+        </div>
+        <div style="padding:20px; text-align:center; background:#fafafa; border-top:1px solid #ddd; display:flex; gap:10px; flex-shrink:0;">
+            <button class="btn-back" style="flex:1; margin-bottom:0; padding:12px; font-size:1.1em;" onclick="document.getElementById('importCsvModal').style.display='none'">閉じる</button>
+            <button id="btnExecuteImport" class="btn-submit" style="flex:2; padding:12px; font-size:1.2em; margin-bottom:0; background:#E53935;" onclick="executeImport()" disabled>🚀 マスタに登録開始</button>
+        </div>
+    </div>
+</div>
+
+<script src="app.js?v=51"></script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="no">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ナカセ農園 スタッフ用アプリ</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script> <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+<style>
+    /* =========================================
+       共通・タイムカード用 CSS
+       ========================================= */
+    :root { --primary: #2E7D32; --in-color: #1976D2; --out-color: #D32F2F; --break-color: #FFA000; --bg-color: #f0f4f0; }
+    body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: var(--bg-color); margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; box-sizing: border-box; overflow-x: hidden; }
+    .container { width: 100%; max-width: 450px; padding: 10px; box-sizing: border-box; flex: 1; display: flex; flex-direction: column; }
+    .hidden { display: none !important; }
+
+    /* トップヘッダー (モード切替) */
+    .top-header { background: #1976D2; color: white; padding: 10px; border-radius: 8px; text-align: center; margin-bottom: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.15); cursor: pointer; transition: 0.2s; width: 100%; box-sizing: border-box;}
+    .top-header:active { transform: scale(0.98); }
+    .top-header h1 { margin: 0; font-size: 1.3em; }
+    .top-header .subtitle { font-size: 0.8em; opacity: 0.9; margin-top: 3px; font-weight: normal; display: block; }
+
+    /* タイムカード画面 */
+    .card { background: #fff; border-radius: 15px; padding: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 100%; text-align: center; box-sizing: border-box; margin-bottom: 15px;}
+    .staff-name-display { font-size: 1.5em; font-weight: bold; color: var(--primary); margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #eee; }
+    .time-display { font-size: 3.5em; font-weight: bold; color: #333; margin-bottom: 5px; }
+    .date-display { font-size: 1.1em; color: #666; margin-bottom: 20px; }
+    
+    .location-box { background: #e8f5e9; border: 2px solid #c8e6c9; border-radius: 10px; padding: 12px; margin-bottom: 20px; }
+    .location-label { font-size: 0.85em; color: #555; margin-bottom: 5px; font-weight: bold; }
+    select#locationSelect { width: 100%; font-size: 1.3em; font-weight: bold; color: var(--primary); padding: 8px; border-radius: 8px; border: 1px solid #ccc; text-align: center; background: #fff; appearance: none; }
+
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
+    .btn-grid button { border: none; border-radius: 12px; padding: 18px 0; font-size: 1.3em; font-weight: bold; color: white; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.2); transition: 0.1s; }
+    .btn-grid button:active { transform: translateY(2px); box-shadow: 0 2px 3px rgba(0,0,0,0.2); }
+    .btn-grid button:disabled { background: #ccc !important; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-in { background-color: var(--in-color); } .btn-out { background-color: var(--out-color); } .btn-break { background-color: var(--break-color); }
+    .btn-history { width: 100%; background-color: #607D8B; padding: 12px 0; font-size: 1.1em; margin-top: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border:none; border-radius:10px; color:white; font-weight:bold; cursor:pointer;}
+
+    .no-break-option { background: #fff3e0; padding: 10px; border-radius: 8px; margin-bottom: 15px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: bold; color: #E65100; border: 1px solid #ffe0b2; }
+    .no-break-option input[type="checkbox"] { transform: scale(1.5); }
+    #statusMessage { margin-top: 15px; font-weight: bold; min-height: 3em; color: #E65100; font-size: 0.95em; line-height: 1.4; }
+    .error-screen { background: #ffebee; color: #c62828; padding: 20px; border-radius: 10px; border: 2px solid #ef9a9a; font-weight: bold; text-align: center; }
+
+    /* モーダル群 */
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center; }
+    .modal-content { background: #fff; width: 98%; max-width: 500px; max-height: 85vh; border-radius: 10px; padding: 15px; overflow-y: auto; position: relative; display: flex; flex-direction: column; }
+    .modal-header { font-size: 1.2em; font-weight: bold; color: #333; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: #fff; padding: 5px 0; z-index: 20; }
+    .close-btn { font-size: 1.5em; cursor: pointer; padding: 5px 10px; color: #555; }
+    
+    .history-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+    .history-table th, .history-table td { padding: 8px 2px; border: 1px solid #ddd; text-align: center; white-space: nowrap; vertical-align: middle; }
+    .history-table th { background: #f5f5f5; position: sticky; top: 38px; z-index: 10; color: #555; }
+    .type-in { color: var(--in-color); font-weight: bold; } .type-out { color: var(--out-color); font-weight: bold; } .type-break { color: var(--break-color); }
+    .no-break-badge { background: #ff5252; color: white; padding: 2px 4px; border-radius: 4px; font-size: 0.85em; font-weight: bold; display: inline-block;}
+
+    /* シフトUI */
+    .shift-toggles { display: flex; gap: 5px; justify-content: center; }
+    .s-btn { flex: 1; padding: 12px 0; border: 1px solid #ccc; background: #fafafa; color: #ccc; border-radius: 6px; font-weight: bold; font-size: 1.2em; box-shadow: none; }
+    .s-btn.active-o { background: #e8f5e9; color: #2E7D32; border-color: #2E7D32; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transform: scale(1.05); }
+    .s-btn.active-x { background: #ffebee; color: #c62828; border-color: #c62828; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transform: scale(1.05); }
+    .s-btn.active-t { background: #fff3e0; color: #ef6c00; border-color: #ef6c00; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transform: scale(1.05); }
+
+    /* =========================================
+       作業管理（確認・報告）用 CSS
+       ========================================= */
+    .assigned-staff-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #eee; }
+    .assigned-staff-badge { padding: 6px 4px; border-radius: 8px; font-size: 0.9em; font-weight: bold; text-align: center; width: calc(33.33% - 4px); box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+    #assigned-A .assigned-staff-badge { background: #FFCDD2; color: #C62828; border-color: #EF9A9A; }
+    #assigned-B .assigned-staff-badge { background: #BBDEFB; color: #1565C0; border-color: #90CAF9; }
+    #assigned-C .assigned-staff-badge { background: #C8E6C9; color: #2E7D32; border-color: #A5D6A7; }
+    #assigned-D .assigned-staff-badge { background: #FFF9C4; color: #F57F17; border-color: #FFF59D; }
+   
+    .work-tab-nav { display: flex; background: #fff; box-shadow: 0 -2px 5px rgba(0,0,0,0.1); position: fixed; bottom: 0; left: 0; width: 100%; z-index: 100; padding-bottom: env(safe-area-inset-bottom); }
+    .work-tab-btn { flex: 1; padding: 15px 0; text-align: center; font-weight: bold; font-size: 1.05em; color: #888; cursor: pointer; border-top: 3px solid transparent; transition: 0.2s; }
+    .work-tab-btn.active { color: #E65100; border-top: 3px solid #E65100; background: #fff3e0; }
+
+    .work-page-content { display: none; padding-bottom: 80px; width: 100%; }
+    .work-page-content.active { display: block; }
+
+    .work-confirm-card { background: #fff; border: 2px solid #ddd; border-radius: 12px; padding: 15px; margin-bottom: 20px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); text-align: left; }
+    .work-task-row { margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px dashed #eee; }
+    .prog-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px; }
+    .prog-btn { padding: 12px 2px; text-align: center; border: 1px solid #ccc; background: #f5f5f5; border-radius: 8px; font-size: 0.85em; font-weight: bold; color: #666; cursor: pointer; display: flex; flex-direction: column; align-items: center; transition: 0.1s; }
+    .prog-btn span { font-size: 1.6em; margin-bottom: 4px; }
+    .prog-btn.active-100 { background: #E8F5E9; color: #2E7D32; border-color: #2E7D32; }
+    .prog-btn.active-80 { background: #E3F2FD; color: #1565C0; border-color: #1565C0; }
+    .prog-btn.active-50 { background: #FFF3E0; color: #E65100; border-color: #E65100; }
+    .prog-btn.active-20 { background: #EFEBE9; color: #5D4037; border-color: #5D4037; }
+    .remark-area { width: 100%; margin-top: 10px; border: 1px solid #ddd; border-radius: 8px; padding: 10px; box-sizing: border-box; font-size: 0.95em; background: #fffef0; resize: none; min-height: 60px; font-family: inherit; }
+    .btn-report { width:100%; padding:15px; background:#E65100; color:white; border:none; border-radius:8px; font-weight:bold; margin-top:15px; font-size:1.1em; cursor:pointer; transition:0.2s; }
+    .btn-report.submitted { background:#388E3C; }
+
+    .edit-select { font-size: 1em; font-weight: bold; color: #E65100; padding: 4px 6px; border: 2px solid #FFB74D; border-radius: 6px; background: #FFF3E0; margin: 0 2px; }
+
+    .log-date-header { font-size: 1.1em; font-weight: bold; color: #fff; background: #78909C; padding: 6px 15px; border-radius: 20px; display: inline-block; margin: 10px 0; }
+    .log-card { background: #fff; border-left: 6px solid #ccc; padding: 12px; margin-bottom: 12px; border-radius: 0 8px 8px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.05); text-align: left;}
+    .log-card.bd-a { border-left-color: #C62828; } .log-card.bd-b { border-left-color: #1565C0; } .log-card.bd-c { border-left-color: #2E7D32; } .log-card.bd-d { border-left-color: #F57F17; }
+    .log-group-title { font-weight: bold; font-size: 1.05em; display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+    .log-task-item { font-size: 1em; font-weight:bold; color: #333; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+    .log-memo { background: #fffef0; padding: 8px; border-radius: 6px; font-size: 0.9em; color: #555; border: 1px solid #eee; margin-top: 8px; white-space: pre-wrap; }
+</style>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="./manifest.json">
+</head>
+
+<body>
+
+<div id="login-screen" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; width: 100%; background: #f0f4f0; position: absolute; z-index: 9999; top: 0; left: 0;">
+    <div style="background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 80%; max-width: 350px; text-align: center;">
+        <h2 style="color: #2E7D32; margin-top: 0;">スタッフログイン</h2>
+        <input type="email" id="login-email" placeholder="ログインID (@以降も入力)" style="width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1.1em;">
+        <input type="password" id="login-password" placeholder="パスワード" style="width: 100%; padding: 12px; margin-bottom: 20px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1.1em;">
+        <button onclick="handleLogin()" style="width: 100%; padding: 15px; background: #E65100; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 1.1em; cursor: pointer;">ログイン</button>
+        <p id="login-error" style="color: red; font-size: 0.9em; font-weight: bold; margin-top: 15px; display: none;"></p>
+    </div>
+</div>
+
+<div class="container" id="main-container" style="display:none;">
+    <div class="top-header" id="appModeToggler" onclick="toggleAppMode()">
+        <h1 id="appHeaderTitle">⏱️ 勤怠・シフト管理</h1>
+        <span class="subtitle" id="appHeaderSubtitle">タップで「🚜 作業確認・報告」へ</span>
+    </div>
+
+    <div id="viewTimecard" class="card" style="display:none;">
+        <div class="staff-name-display" id="staffNameDisplay">名前を読み込み中...</div>
+        <div class="date-display" id="currentDate">--月--日(--)</div>
+        <div class="time-display" id="currentTime">--:--</div>
+
+        <div class="location-box">
+            <div class="location-label">📍 現在の打刻場所 (GPS自動判定)</div>
+            <select id="locationSelect" onchange="toggleBreakOption()">
+                <option value="未取得">📍 場所を取得中...</option>
+                <option value="膝折ハウス">膝折ハウス (①〜⑥)</option>
+                <option value="昭和ハウス">昭和ハウス (S1〜S3)</option>
+                <option value="販売所">直売所 / 販売所</option>
+                <option value="その他">その他 (エリア外)</option>
+            </select>
+        </div>
+
+        <div id="noBreakArea" class="no-break-option" style="display:none;">
+            <input type="checkbox" id="noBreakCheck">
+            <label for="noBreakCheck">休憩なし</label>
+        </div>
+
+        <div class="btn-grid">
+            <button class="btn-in" id="btnClockIn" onclick="handleRecord('出勤')" disabled>出勤</button>
+            <button class="btn-out" id="btnClockOut" onclick="handleRecord('退勤')" disabled>退勤</button>
+            <button class="btn-break" id="btnBreakStart" onclick="handleRecord('休憩開始')" disabled>休憩開始</button>
+            <button class="btn-break" id="btnBreakEnd" onclick="handleRecord('休憩終了')" disabled>休憩終了</button>
+        </div>
+
+        <button class="btn-history" onclick="showHistory()">📅 タイムカードを表示</button>
+        
+        <div style="display:flex; gap:10px; width:100%; margin-top:10px;">
+            <button style="flex:1; background-color:#8E24AA; padding:12px 0; font-size:1.05em; border-radius:10px; box-shadow:0 2px 4px rgba(0,0,0,0.1); color:white; font-weight:bold; border:none;" onclick="openShiftModal()">📝 出勤日を入力</button>
+            <button style="flex:1; background-color:#0288D1; padding:12px 0; font-size:1.05em; border-radius:10px; box-shadow:0 2px 4px rgba(0,0,0,0.1); color:white; font-weight:bold; border:none;" onclick="openStaffListModal()">👥 出勤リスト</button>
+        </div>
+
+        <div id="statusMessage">GPSを確認しています...</div>
+        <button id="btnUndo" onclick="undoLastRecord()" style="display:none; width:100%; background-color:#9E9E9E; margin-top:10px; font-size:1em; padding:10px; border-radius:8px; color:white; font-weight:bold; border:none;">↩️ 今の打刻を取り消す</button>
+        <button onclick="handleLogout()" style="width:100%; background-color:transparent; border:1px solid #ccc; margin-top:30px; font-size:1em; padding:10px; border-radius:8px; color:#666; font-weight:bold; cursor:pointer;">🚪 ログアウト</button>
+    </div>
+
+    <div id="viewWorkApp" class="hidden">
+        <div id="pageWork" class="work-page-content active">
+            <div id="workEmptyMsg" style="text-align:center; padding:40px 20px; color:#888;">
+                <h2 style="color:#aaa;">🚜 今日の作業はありません</h2>
+                <p>農園長からの指示が届くとここに表示されます。</p>
+            </div>
+            <div id="workActiveArea" style="display:none;"></div>
+        </div>
+        <div id="pageLog" class="work-page-content">
+            <div id="logTimeline">
+                <div id="logAreaInner" style="text-align:center; padding:20px; color:#888;">まだ報告されていません。</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="work-tab-nav hidden" id="workTabNav">
+    <div class="work-tab-btn active" onclick="switchWorkTab('pageWork', this)">🚜 作業内容</div>
+    <div class="work-tab-btn" onclick="switchWorkTab('pageLog', this)">📅 報告済みの記録</div>
+</div>
+
+<div id="errorApp" class="error-screen" style="display:none;">⚠️ 専用のURLからアクセスしてください。</div>
+
+<div id="historyModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><span id="historyTitle">今月のタイムカード</span><span class="close-btn" onclick="closeHistory()">×</span></div>
+        <div id="historyList">
+            <table class="history-table">
+                <thead><tr><th>日付</th><th>出勤</th><th>休入</th><th>休戻</th><th>退勤</th><th>備考</th></tr></thead>
+                <tbody id="historyTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="shiftModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><span style="color:#8E24AA;">📝 出勤日の入力</span><span class="close-btn" onclick="closeShiftModal()">×</span></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; background:#f4f6f8; padding:10px; border-radius:8px;">
+            <button style="background:none; color:#1976D2; font-size:1.5em; border:none; padding:0 15px;" onclick="changeShiftMonth(-1)">◀</button>
+            <span id="shiftMonthDisplay" style="font-weight:bold; font-size:1.3em; color:#333;">--年--月</span>
+            <button style="background:none; color:#1976D2; font-size:1.5em; border:none; padding:0 15px;" onclick="changeShiftMonth(1)">▶</button>
+        </div>
+        <div id="shiftScrollArea" style="overflow-y:auto; flex:1; padding-bottom:10px;">
+            <table style="width:100%; border-collapse: collapse;"><tbody id="shiftTableBody"></tbody></table>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+            <button style="flex:1; background:#FF9800; color:white; padding:15px 0; border-radius:10px; font-size:1.1em; border:none;" id="btnEnableEdit" onclick="enableShiftEdit()">✏️ 書き込む</button>
+            <button style="flex:1; background:#9E9E9E; color:white; padding:15px 0; border-radius:10px; font-size:1.1em; border:none;" id="btnSaveShift" onclick="saveShift()" disabled>💾 保存する</button>
+        </div>
+    </div>
+</div>
+
+<div id="timeModal" class="modal" style="z-index: 1100;">
+    <div class="modal-content" style="max-width: 350px; text-align:center;">
+        <h3 style="margin-top:0; color:#ef6c00;">時間の入力 (任意)</h3>
+        <div style="display:flex; align-items:center; justify-content:center; gap:5px; margin-bottom:20px;">
+            <select id="timeStart" style="padding:10px; font-size:1.1em; border:2px solid #ccc; border-radius:5px; flex:1; text-align:center; background:#fff;"></select>
+            <span style="font-weight:bold; font-size:1.2em;">〜</span>
+            <select id="timeEnd" style="padding:10px; font-size:1.1em; border:2px solid #ccc; border-radius:5px; flex:1; text-align:center; background:#fff;"></select>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button style="flex:1; background:#ccc; border:none; color:#333; padding:15px 0; border-radius:8px;" onclick="closeTimeModal()">キャンセル</button>
+            <button style="flex:1; background:#ef6c00; border:none; color:#fff; padding:15px 0; border-radius:8px;" onclick="saveTimeCondition()">決定</button>
+        </div>
+    </div>
+</div>
+
+<div id="staffListModal" class="modal">
+    <div class="modal-content" style="background: #f4f6f8;">
+        <div class="modal-header" style="background:#f4f6f8; border-bottom: 2px solid #0288D1; padding-bottom:10px;">
+            <span id="staffListTitle" style="color:#0288D1;">👥 出勤リスト</span><span class="close-btn" onclick="closeStaffListModal()">×</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:15px 0; background:#fff; padding:10px; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <button style="background:none; color:#1976D2; font-size:1.5em; border:none; padding:0 15px;" onclick="changeListMonth(-1)">◀</button>
+            <span id="listMonthDisplayStr" style="font-weight:bold; font-size:1.3em; color:#333;">--年--月</span>
+            <button style="background:none; color:#1976D2; font-size:1.5em; border:none; padding:0 15px;" onclick="changeListMonth(1)">▶</button>
+        </div>
+        <div id="staffListBody" style="overflow-y:auto; flex:1; padding-bottom:10px;"></div>
+    </div>
+</div>
+
+<script src="app.js?v=28"></script>
+<script>
+// ==========================================
+// 通常のService Worker登録（安定版）
+// ==========================================
+if ('serviceWorker' in navigator) {
+    // 古いキャッシュを消去するのではなく、通常の登録に戻します
+    navigator.serviceWorker.register('sw.js?v=28')
+    .then(function(registration) {
+        console.log("Service Workerの登録が完了しました");
+    })
+    .catch(function(error) {
+        console.log("Service Workerの登録に失敗しました:", error);
+    });
+}
+</script> 
+</body>
+</html>

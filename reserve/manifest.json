@@ -1,0 +1,20 @@
+{
+  "name": "ナカセ農園 予約管理",
+  "short_name": "予約管理",
+  "display": "standalone",
+  "start_url": "./",
+  "background_color": "#f9fbe7",
+  "theme_color": "#E53935",
+  "icons": [
+    {
+      "src": "https://placehold.jp/24/E53935/ffffff/192x192.png?text=Tomato",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://placehold.jp/50/E53935/ffffff/512x512.png?text=Tomato",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

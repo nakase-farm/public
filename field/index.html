@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#f0f4f0">
+<title>ナカセ農園 総合管理（管理者用）</title>
+
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" sizes="192x192" href="icon.png">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script> <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
+
+<link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<div id="login-screen" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; width: 100%; background: #f0f4f0; position: absolute; z-index: 9999; top: 0; left: 0;">
+    <div style="background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 80%; max-width: 350px; text-align: center;">
+        <h2 style="color: #c62828; margin-top: 0;">👑 管理者ログイン</h2>
+        <input type="email" id="login-email" placeholder="管理者ID (@以降も入力)" style="width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1.1em;">
+        <input type="password" id="login-password" placeholder="パスワード" style="width: 100%; padding: 12px; margin-bottom: 20px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1.1em;">
+        <button onclick="handleLogin()" style="width: 100%; padding: 15px; background: #c62828; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 1.1em; cursor: pointer;">ログイン</button>
+        <p id="login-error" style="color: red; font-size: 0.9em; font-weight: bold; margin-top: 15px; display: none;"></p>
+    </div>
+</div>
+
+<div class="container" id="main-container" style="display:none;">
+<div id="photoModal" class="photo-modal hidden">
+    <div class="photo-modal-content">
+        <span class="photo-modal-close" onclick="closePhotoModal()">×</span>
+        <img id="modalImage" src="">
+        <div class="photo-modal-footer">
+            <span id="modalDate" style="font-weight:bold;"></span>
+            <button class="btn-delete-photo" onclick="deleteCurrentPhoto()">🗑️ 削除</button>
+        </div>
+    </div>
+</div>
+
+<div id="fieldDateModal" class="field-date-modal">
+    <div class="fdm-content">
+        <div class="fdm-header">
+            <button id="fdmPrevBtn" onclick="changeFieldModalMonth(-1)">◀ 前月</button>
+            <span id="fdmMonthTitle">2026年 3月</span>
+            <button id="fdmNextBtn" onclick="changeFieldModalMonth(1)">次月 ▶</button>
+        </div>
+        <table class="fdm-table">
+            <thead><tr><th style="color:#d32f2f;">日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style="color:#1976d2;">土</th></tr></thead>
+            <tbody id="fdmCalendarBody"></tbody>
+        </table>
+        <button class="fdm-cancel" onclick="closeFieldDateModal()">キャンセルして戻る</button>
+    </div>
+</div>
+
+<div id="taskModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><span id="modalTitle">作業の追加</span><span onclick="closeTaskModal()" style="font-size:1.5em; color:#888; cursor:pointer;">×</span></div>
+        <div id="stepTask" class="step-area active">
+            <div class="step-title">① 作業内容を選択</div>
+            <div style="font-size:0.85em; color:#D32F2F; font-weight:bold; margin-bottom:5px;">▼ 収穫</div>
+            <div class="grid-btns cols-1" id="btnsHarvestTask"></div>
+            <div style="font-size:0.85em; color:#0288D1; font-weight:bold; margin-top:15px; margin-bottom:5px;">▼ 一般作業</div>
+            <div class="grid-btns cols-2" id="btnsNormalTask"></div>
+            <div style="font-size:0.85em; color:#8E24AA; font-weight:bold; margin-top:15px; margin-bottom:5px;">▼ 苗の作業</div>
+            <div class="grid-btns cols-2" id="btnsNaeTask"></div>
+            <div style="font-size:0.85em; color:#E65100; font-weight:bold; margin-top:20px; margin-bottom:5px;">▼ 他の班に合流</div>
+            <div class="grid-btns cols-2" id="btnsJoinTask"></div>
+        </div>
+        <div id="stepPlace" class="step-area">
+            <div class="step-title">② 場所を選択 <br><span id="dispSelectedTask" style="color:var(--primary); font-size:1.2em;"></span></div>
+            <div class="grid-btns cols-3" id="btnsPlace"></div>
+        </div>
+        <div id="stepZone" class="step-area">
+            <div class="step-title">③ 区画を選択 <br><span id="dispSelectedPlace" style="color:var(--primary); font-size:1.2em;"></span></div>
+            <div class="grid-btns cols-3" id="btnsZone"></div>
+        </div>
+        <div id="stepContinue" class="step-area">
+            <div class="step-title">④ 新規ですか？ つづきですか？ <br><span id="dispSelectedDetails" style="color:var(--primary); font-size:1.2em;"></span></div>
+            <div class="grid-btns cols-2">
+                <div class="select-btn" onclick="finishSelection(false)">新規スタート</div>
+                <div class="select-btn" style="color:#E65100;" onclick="finishSelection(true)">つづきから</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="workCalModal" class="modal-full">
+    <div class="cal-toolbar">
+        <span style="font-weight:bold; font-size:1.1em;">📅 作業カレンダー</span>
+        <div style="display:flex; gap:8px;">
+            <button onclick="toggleCalSize()" id="btnCalToggle" style="background:#81C784; color:white; border:none; padding:5px 12px; border-radius:15px; font-weight:bold; font-size:0.85em; cursor:pointer;">全体表示にする</button>
+            <button onclick="closeWorkCalendar()" style="background:white; color:var(--primary); border:none; padding:5px 12px; border-radius:15px; font-weight:bold; cursor:pointer;">閉じる</button>
+        </div>
+    </div>
+    <div class="cal-scroll-area">
+        <div id="calGridContainer">
+            <div class="calendar-grid work-cal-header">
+                <div>日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div>土</div>
+            </div>
+            <div class="calendar-grid" id="workCalendarBody"></div>
+        </div>
+    </div>
+</div>
+
+
+<div class="container">
+    
+   <div class="top-header" id="appModeToggler" onclick="toggleAppMode()">
+        <h1 id="appHeaderTitle">🌱 圃場管理</h1>
+        <span class="subtitle" id="appHeaderSubtitle">タップで「📋 作業管理」へ</span>
+        <span class="sync-badge" id="syncStatus">☁️ 同期待機中</span>
+    </div>
+
+    <div id="viewFieldApp">
+        <div class="field-header">
+            <select class="current-field-title" id="currentFieldSelect" onchange="changeFieldFromDropdown(this.value)">
+            </select>
+        </div>
+
+        <div class="field-tabs">
+            <button id="tabBtnFert" class="tab-fert active" onclick="switchFieldTab('fert')">🌾 肥料</button>
+            <button id="tabBtnPest" class="tab-pest" onclick="switchFieldTab('pest')">💧 農薬</button>
+            <button id="tabBtnCult" class="tab-cult" onclick="switchFieldTab('cult')">🌱 栽培情報</button>
+        </div>
+
+        <div id="tabFert">
+            <div class="card" style="border-top: 5px solid var(--fert-color);">
+                
+                <div id="fertDateBtn" class="date-display-btn-large">2026年3月23日</div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
+                    <h3 class="card-title" style="color: var(--fert-color); margin: 0;">1回目の投入数</h3>
+                    <button class="btn-small-fert" onclick="toggleSmallFert(1)" id="btnSmallFert1">💧 少量施肥にする</button>
+                </div>
+                <div class="fert-tabs" id="fertTabs1"></div>
+                
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px;">
+                    <h3 class="card-title" style="color: var(--fert-color); margin: 0;">2回目の投入数</h3>
+                    <button class="btn-small-fert" onclick="toggleSmallFert(2)" id="btnSmallFert2">💧 少量施肥にする</button>
+                </div>
+                <div class="fert-tabs" id="fertTabs2"></div>
+
+                <div class="fert-calc-grid" style="margin-top: 25px; border-top: 2px dashed #ccc; padding-top: 15px;">
+                    <div class="fert-calc-item main">
+                        <div class="fert-calc-label">本日の投入量</div>
+                        <div class="fert-calc-value" id="fertDailyTotal">0</div>
+                    </div>
+                    <div class="fert-calc-item">
+                        <div class="fert-calc-label">定植からの累計</div>
+                        <div class="fert-calc-value" id="fertCumTotal">0</div>
+                    </div>
+                    <div class="fert-calc-item">
+                        <div class="fert-calc-label">100㎡あたり累計</div>
+                        <div class="fert-calc-value" id="fertPer100">0.00</div>
+                    </div>
+                    <div class="fert-calc-item">
+                        <select id="elapsedTypeSelect" class="fert-calc-select" onchange="updateFertView()">
+                            <option value="planting" selected>定植後 ▾</option>
+                            <option value="seeding">種まき後 ▾</option>
+                            <option value="flowering">3段開花後 ▾</option>
+                            <option value="h_start">収穫開始後 ▾</option>
+                            <option value="pinching">摘心後 ▾</option>
+                        </select>
+                        <div class="fert-calc-value" id="fertElapsedDays">-</div>
+                    </div>
+                    <div class="fert-calc-item solar">
+                        <div class="fert-calc-label">☀️ 前日の日射量</div>
+                        <div class="fert-calc-value" id="solarYesterday">-</div>
+                        <div style="font-size:0.7em; color:#888; margin-top:2px;">MJ/㎡</div>
+                    </div>
+                    <div class="fert-calc-item solar">
+                        <div class="fert-calc-label">☀️ 積算日射量</div>
+                        <div class="fert-calc-value" id="solarCumulative">-</div>
+                        <div style="font-size:0.7em; color:#888; margin-top:2px;">MJ/㎡</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tabPest" class="hidden">
+            <div class="card" style="border-top: 5px solid var(--pest-color);">
+                <div id="pestDateBtn" class="date-display-btn-large pest">2026年3月23日</div>
+                <div id="pestElapsedDaysAlert" class="pest-elapsed-alert"></div>
+
+                <h3 class="card-title" style="color: var(--pest-color);">💊 散布した農薬 (最大3種)</h3>
+                <div class="pest-btn-grid" id="pestBtnGrid"></div>
+                
+                <div class="add-pest-area">
+                    <input type="text" id="newPestName" placeholder="新しい農薬名を追加...">
+                    <button onclick="addNewPesticide()">追加</button>
+                </div>
+            </div>
+
+            <div class="card">
+    <h3 class="card-title" style="color: var(--pest-color);">カレンダー (散布履歴)</h3>
+    
+    <div class="calendar-header" style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #f9f9f9; border-bottom: 1px solid #eee;">
+        <button onclick="changePestMonth(-1)" style="cursor: pointer; padding: 5px 15px; font-size: 1.2em; border: none; background: none;">◀</button>
+        <span id="pestCalMonthLabel" style="font-weight: bold; font-size: 1.2em;">--年 --月</span>
+        <button onclick="changePestMonth(1)" style="cursor: pointer; padding: 5px 15px; font-size: 1.2em; border: none; background: none;">▶</button>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; background: #f5f5f5; padding: 8px 0; border-bottom: 1px solid #eee; font-weight: bold; font-size: 0.9em;">
+        <div style="color: #E65100;">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div style="color: #1976D2;">土</div>
+    </div>
+
+    <div id="pestCalendarBody" style="display: grid; grid-template-columns: repeat(7, 1fr); background: #fff; border-bottom: 1px solid #eee;">
+        </div>
+</div>
+        </div>
+
+        <div id="tabCult" class="hidden">
+            <div class="card" style="border-top: 5px solid var(--cult-color);">
+                <h3 class="card-title" style="color: var(--cult-color);">📅 栽培スケジュールの登録</h3>
+                <div class="cult-grid">
+                    <div class="cult-label">品種 :</div><input type="text" id="cultVariety" class="cult-input" placeholder="例: キャロルセブン">
+                    <div class="cult-label">種まき :</div><input type="date" id="dateSeeding" class="cult-input">
+                    <div class="cult-label">定植 :</div><input type="date" id="datePlanting" class="cult-input">
+                    <div class="cult-label">3段開花 :</div><input type="date" id="dateFlowering" class="cult-input">
+                    <div class="cult-label">収穫開始 :</div><input type="date" id="dateHarvestStart" class="cult-input">
+                    <div class="cult-label" style="color:var(--solar-color);">摘心 :</div><input type="date" id="datePinching" class="cult-input" style="border-color:var(--solar-color);">
+                    <div class="cult-label">収穫終了 :</div><input type="date" id="dateHarvestEnd" class="cult-input">
+                    
+                    <div class="cult-label" style="color:var(--yield-color);">累計収量 :</div>
+                    <div class="yield-display-box" id="cultYieldAuto">0 kg</div>
+                </div>
+                
+                <h3 class="card-title" style="color: var(--cult-color); margin-top:15px;">📝 備考・特記事項</h3>
+                <textarea id="cultRemark" class="cult-remark" rows="3" placeholder="生育状況など..."></textarea>
+                
+                <button class="btn-save-cult" onclick="saveCultivation()">情報を保存する</button>
+            </div>
+
+            <div class="card" style="border-top: 5px solid var(--cult-color);">
+                <h3 class="card-title" style="color: var(--cult-color);">📷 栽培写真の記録</h3>
+                <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event)">
+                <label for="photoInput" style="display:block; text-align:center; background:var(--cult-color); color:white; border:none; padding:15px; border-radius:8px; font-size:1.2em; font-weight:bold; cursor:pointer;">
+                    📷 カメラで撮影 / 写真を追加
+                </label>
+                <div id="photoGallery" class="photo-gallery"></div>
+            </div>
+
+            <div class="card">
+                <h3 class="card-title" style="color: var(--cult-color);">📊 栽培タイムライン</h3>
+                <div class="timeline-container">
+                    <div class="timeline" id="cultTimeline"></div>
+                </div>
+            </div>
+
+            <div style="margin-top: 30px; border-top: 2px dashed #ccc; padding-top: 20px;">
+                <h3 class="card-title" style="color: #555;">💻 データのエクスポートとリセット</h3>
+                <button class="btn-reset-field" onclick="exportAndResetField()">📁 データを保存してリセットする</button>
+                <label class="btn-import-field" for="importFieldInput">⬇️ データを復元 (読込)</label>
+                <input type="file" id="importFieldInput" accept=".json" style="display: none;" onchange="importFieldData(event)">
+            </div>
+        </div>
+    </div> 
+
+    <div id="viewWorkApp" class="hidden">
+        
+        <div id="pageTask" class="work-page-content active">
+            <div class="card">
+                <div class="section-title" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; padding-bottom:10px; border-bottom:2px solid #eee;">
+    <div style="display:flex; align-items:center; background:#f4f6f8; border-radius:8px; padding:5px; flex:1; margin-right:10px;">
+        <button style="border:none; background:none; font-size:1.5em; color:#1976D2; padding:0 15px; cursor:pointer;" onclick="shiftWorkPlanDate(-1)">◀</button>
+        <div id="workPlanDateDisplay" style="font-weight:bold; font-size:1.2em; text-align:center; padding:8px; border-radius:6px; flex:1; white-space:nowrap;"></div>
+        <input type="hidden" id="workPlanDate">
+        <button style="border:none; background:none; font-size:1.5em; color:#1976D2; padding:0 15px; cursor:pointer;" onclick="shiftWorkPlanDate(1)">▶</button>
+    </div>
+    <button style="background:#1976D2; color:white; padding:10px 15px; border-radius:20px; font-size:0.9em; border:none; font-weight:bold; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,0.2); white-space:nowrap;" onclick="openWorkHistory()">📅 作業歴</button>
+</div>
+                <div id="staffListArea"></div>
+            </div>
+
+            <div id="taskGroupContainer">
+                <div class="task-group-box" style="border-color:#C62828;">
+                    <h3 style="margin:0 0 10px 0; color:#C62828;">🅰️ Aグループ</h3>
+                    <div class="assigned-staff-list" id="assigned-A"></div>
+                    <div id="taskList-A"></div>
+                    <button class="btn-add-task" onclick="openTaskModal('A')">＋ A班に作業を追加</button>
+                    <textarea id="remark-A" class="remark-area" placeholder="A班への伝達事項・備考"></textarea>
+                </div>
+                <div class="task-group-box" style="border-color:#1565C0;">
+                    <h3 style="margin:0 0 10px 0; color:#1565C0;">🅱️ Bグループ</h3>
+                    <div class="assigned-staff-list" id="assigned-B"></div>
+                    <div id="taskList-B"></div>
+                    <button class="btn-add-task" onclick="openTaskModal('B')">＋ B班に作業を追加</button>
+                    <textarea id="remark-B" class="remark-area" placeholder="B班への伝達事項・備考"></textarea>
+                </div>
+                <div class="task-group-box" style="border-color:#2E7D32;">
+                    <h3 style="margin:0 0 10px 0; color:#2E7D32;">🅲 Cグループ</h3>
+                    <div class="assigned-staff-list" id="assigned-C"></div>
+                    <div id="taskList-C"></div>
+                    <button class="btn-add-task" onclick="openTaskModal('C')">＋ C班に作業を追加</button>
+                    <textarea id="remark-C" class="remark-area" placeholder="C班への伝達事項・備考"></textarea>
+                </div>
+                <div class="task-group-box" style="border-color:#F57F17;">
+                    <h3 style="margin:0 0 10px 0; color:#F57F17;">🅳 Dグループ</h3>
+                    <div class="assigned-staff-list" id="assigned-D"></div>
+                    <div id="taskList-D"></div>
+                    <button class="btn-add-task" onclick="openTaskModal('D')">＋ D班に作業を追加</button>
+                    <textarea id="remark-D" class="remark-area" placeholder="D班への伝達事項・備考"></textarea>
+                </div>
+            </div>
+            <button class="btn-fixed-bottom" id="btnWorkSubmit" onclick="sendPlanToWork()">💾 この指示を決定（現場へ送信）</button>
+        </div>
+
+        <div id="pageLog" class="work-page-content" style="background:#e9ebee; min-height:100vh; margin:-15px; padding:15px; padding-bottom:80px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:15px; padding:10px; background:#fff; border-radius:10px; box-shadow:0 2px 4px rgba(0,0,0,0.05);">
+    <button style="border:none; background:none; font-size:1.5em; color:#E65100; padding:5px 15px; cursor:pointer;" onclick="shiftLogViewDate(-1)">◀</button>
+    <div id="logViewDateDisplay" style="font-weight:bold; font-size:1.2em; text-align:center; padding:8px; border-radius:6px; flex:1; white-space:nowrap;"></div>
+    <input type="hidden" id="logViewDate">
+    <button style="border:none; background:none; font-size:1.5em; color:#E65100; padding:5px 15px; cursor:pointer;" onclick="shiftLogViewDate(1)">▶</button>
+</div>
+            
+            <div id="logTimeline">
+                <div style="text-align:center; padding:30px; color:#888; font-weight:bold;">日付を選択して記録を読み込んでください</div>
+            </div>
+        </div>
+        
+    </div> 
+
+</div>
+
+<div class="work-tab-nav hidden" id="workTabNav">
+    <div class="work-tab-btn active" onclick="switchWorkTab('pageTask', this)">📝 指示作成</div>
+    <div class="work-tab-btn" id="tabLog" onclick="switchWorkTab('pageLog', this)">📅 作業記録</div>
+</div>
+
+<script src="app.js?v=26"></script>
+
+</body>
+</html>

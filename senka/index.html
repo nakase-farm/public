@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#fce4ec">
+<link rel="manifest" href="/manifest_senka.json?v=8">
+
+<title>ミニトマト選果計量管理 (クラウド同期版)</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script> <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+<style>
+    :root {
+        --tomato-color: #E53935; 
+        --tomato-dark: #C62828;
+        --bg-color: #fce4ec; 
+        --card-bg: #ffffff;
+        --text-color: #333;
+        --border-color: #ddd;
+    }
+    body {
+        font-family: 'Helvetica Neue', Arial, sans-serif;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        margin: 0;
+        padding: 0;
+        width: 100vw; height: 100vh; height: 100dvh;
+        overflow-x: hidden;
+    }
+    .container {
+        max-width: 800px; 
+        margin: 0 auto;
+        padding: 20px;
+        padding-bottom: 60px;
+    }
+
+    .header-card { background: var(--tomato-color); color: white; padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: flex; flex-direction: column; align-items: center; gap: 15px; }
+    .header-card label { font-weight: bold; font-size: 2.1em; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px;}
+    
+    .date-display-btn { 
+        padding: 15px 25px; 
+        font-size: 2.1em; 
+        border: none; 
+        border-radius: 10px; 
+        font-weight: bold; 
+        color: var(--tomato-dark); 
+        background-color: #fff; 
+        cursor: pointer; 
+        box-shadow: 0 4px 6px rgba(0,0,0,0.2); 
+        width: 90%;
+        max-width: 400px;
+    }
+    .date-display-btn:active { transform: scale(0.98); }
+    
+    .sync-status { font-size: 0.4em; background: #4CAF50; color: white; padding: 6px 12px; border-radius: 15px; font-weight: normal; letter-spacing: 0.5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2); vertical-align: middle;}
+
+    /* 圃場選択ボタン */
+    .set-selector { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 30px; justify-content: center; }
+    .set-btn { padding: 20px 10px; background-color: var(--card-bg); border: 2px solid var(--border-color); border-radius: 10px; font-size: 2em; font-weight: bold; cursor: pointer; transition: 0.2s; flex: 1 1 calc(33.333% - 20px); max-width: 140px; text-align: center; color: var(--text-color); box-shadow: 0 3px 6px rgba(0,0,0,0.1); }
+    .set-btn.active { background-color: var(--tomato-color); color: white; border-color: var(--tomato-color); transform: scale(1.05); }
+
+    /* カードレイアウト */
+    .card { background: var(--card-bg); padding: 25px; border-radius: 12px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-bottom: 25px; }
+    .section-title { font-size: 2em; margin-top: 0; margin-bottom: 20px; border-bottom: 3px solid var(--tomato-color); padding-bottom: 10px; color: var(--tomato-dark); font-weight: bold; }
+
+    /* 情報パネル（合計・累計） */
+    .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 10px; }
+    .calc-item { background: #fff5f5; padding: 20px; border-radius: 12px; text-align: center; border: 2px solid #ffcdd2; }
+    .calc-label { font-size: 1.4em; color: #d32f2f; font-weight: bold; margin-bottom: 10px; }
+    .calc-value { font-size: 3.2em; font-weight: bold; color: #b71c1c; line-height: 1; }
+    .unit { font-size: 0.4em; color: #555; vertical-align: middle;}
+    .calc-count { font-size: 1.2em; font-weight: bold; color: #d32f2f; margin-top: 5px; } 
+
+    /* 重量選択タブ */
+    .weight-row-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 15px; }
+    .weight-row-bottom { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    .weight-btn { background: #ffffff; border: 2px solid #ccc; border-radius: 12px; font-weight: bold; cursor: pointer; color: #333; transition: 0.2s; box-shadow: 0 3px 6px rgba(0,0,0,0.1); }
+    .weight-btn.large { padding: 30px 0; font-size: 2.8em; } /* 1行目 大きめ */
+    .weight-btn.normal { padding: 20px 0; font-size: 1.8em; } /* 2行目 標準 */
+    .weight-btn.active { background: #1976D2; color: white; border-color: #1565C0; transform: scale(1.05); box-shadow: inset 0 4px 8px rgba(0,0,0,0.3); }
+    
+    /* 記録ボタン */
+    .record-btn { display: block; width: 100%; padding: 25px; background-color: var(--tomato-color); color: white; font-size: 2.2em; font-weight: bold; border: none; border-radius: 12px; cursor: pointer; box-shadow: 0 6px 10px rgba(0,0,0,0.2); transition: 0.1s; }
+    .record-btn:active { background-color: var(--tomato-dark); transform: translateY(3px); box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+    .record-btn:disabled { background-color: #ccc; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* 履歴リスト */
+    .history-list { list-style: none; padding: 0; margin: 0; }
+    .history-item { display: flex; justify-content: space-between; align-items: center; padding: 20px 15px; border-bottom: 1px solid var(--border-color); font-size: 1.5em; background: #fafafa; }
+    .history-item:nth-child(even) { background: #ffffff; }
+    .history-num { font-weight: bold; color: #555; width: 120px; }
+    .history-weight { font-size: 1.8em; font-weight: bold; color: var(--tomato-dark); flex: 1; text-align: right; margin-right: 20px; }
+    .delete-record-btn { background: #f5f5f5; border: 1px solid #ccc; color: #d32f2f; padding: 15px 20px; border-radius: 8px; font-size: 1em; font-weight: bold; cursor: pointer; }
+
+    /* 管理エリア */
+    .management-area { margin-top: 40px; border-top: 2px dashed #ccc; padding-top: 30px; }
+    .reset-btn { display: block; width: 100%; padding: 25px; background-color: #FF9800; color: white; font-size: 1.6em; font-weight: bold; border: none; border-radius: 12px; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
+    
+    .backup-section { margin-top: 50px; padding-top: 30px; border-top: 2px solid #ddd; }
+    .backup-row { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap;}
+    .backup-btn { flex: 1; min-width: 250px; padding: 20px; font-size: 1.4em; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.2); color: white; }
+    .btn-export-all { background-color: #4CAF50; }
+    .btn-import-all { background-color: #1976D2; display: block; text-align: center; box-sizing: border-box; }
+
+    /* 超特大カスタムカレンダーのデザイン */
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.7); display: none; justify-content: center; align-items: center; z-index: 1000; }
+    .modal-content { background: #fff; width: 95%; max-width: 700px; border-radius: 15px; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    .modal-calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+    .modal-calendar-header button { background: var(--tomato-color); color: white; border: none; padding: 20px 30px; border-radius: 12px; font-size: 1.6em; font-weight: bold; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.2);}
+    .modal-calendar-header button:active { transform: translateY(2px); }
+    .modal-calendar-header span { font-size: 2.2em; font-weight: bold; color: var(--tomato-dark); }
+    .modal-calendar-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .modal-calendar-table th { padding: 15px 0; font-size: 1.5em; color: #555; border-bottom: 3px solid var(--tomato-color); }
+    .modal-calendar-table td { padding: 25px 0; text-align: center; font-size: 2.2em; font-weight: bold; border: 1px solid #ddd; cursor: pointer; transition: 0.1s; }
+    .modal-calendar-table td:active { background: #fce4ec; }
+    .modal-calendar-table td.selected { background: var(--tomato-color); color: white; border-radius: 10px; box-shadow: inset 0 0 0 3px #fff;}
+    .modal-calendar-table td:empty { background: #f5f5f5; cursor: default; }
+    .btn-cancel-modal { display: block; width: 100%; padding: 20px; font-size: 1.6em; border: none; border-radius: 12px; background: #eee; color: #555; font-weight: bold; cursor: pointer; margin-top: 25px; }
+</style>
+</head>
+<body>
+
+<div id="login-screen" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; width: 100%; background: #fce4ec; position: absolute; z-index: 9999; top: 0; left: 0;">
+    <div style="background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 80%; max-width: 350px; text-align: center;">
+        <h2 style="color: #c62828; margin-top: 0;">👑 管理者ログイン</h2>
+        <input type="email" id="login-email" placeholder="管理者ID (@以降も入力)" style="width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1.1em;">
+        <input type="password" id="login-password" placeholder="パスワード" style="width: 100%; padding: 12px; margin-bottom: 20px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1.1em;">
+        <button onclick="handleLogin()" style="width: 100%; padding: 15px; background: #c62828; color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 1.1em; cursor: pointer;">ログイン</button>
+        <p id="login-error" style="color: red; font-size: 0.9em; font-weight: bold; margin-top: 15px; display: none;"></p>
+    </div>
+</div>
+
+<div class="container" id="main-container" style="display:none;">
+    <div class="header-card">
+        <label>
+            🍅 選果日: 
+            <span class="sync-status" id="syncStatus">ローカルで動作中</span>
+        </label>
+        <button id="dateDisplayBtn" class="date-display-btn" onclick="openDateModal()">2026年3月22日</button>
+    </div>
+
+    <div class="set-selector" id="setSelector"></div>
+
+    <div class="card">
+        <div class="section-title" id="displaySetName">圃場: ① の計量記録</div>
+        
+        <div style="background: #e3f2fd; padding: 25px 20px; border-radius: 12px; border: 2px solid #90caf9; margin-bottom: 30px; text-align: center; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);">
+            <button id="recordBtn" class="record-btn" onclick="recordHarvest()" disabled style="margin-bottom: 20px;">数値をタップして 記録する</button>
+            <div id="weightTabs"></div>
+        </div>
+
+        <div class="calc-grid">
+            <div class="calc-item">
+                <!-- ★ カゴ数をメインに、重量をサブに変更しました！ -->
+                <div class="calc-label">本日のカゴ数 (表示日)</div>
+                <div class="calc-value"><span id="dailyTotalCount">0</span> <span class="unit">カゴ</span></div>
+                <div class="calc-count">( 重量: <span id="dailyTotal">0</span> kg )</div>
+            </div>
+            <div class="calc-item">
+                <div class="calc-label">これまでの累計数</div>
+                <div class="calc-value"><span id="cumulativeTotal">0</span> <span class="unit">kg</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="section-title">📝 カゴごとの計量記録 (表示日)</div>
+        <ul class="history-list" id="historyList"></ul>
+        <div id="noHistoryMsg" style="text-align:center; color:#888; padding:30px; font-size:1.4em; font-weight:bold;">まだ記録がありません</div>
+    </div>
+
+    <div class="management-area">
+        <h3 style="color:#555; margin-top:0; font-size:1.5em;">⚠️ 個別圃場のリセット</h3>
+        <button class="reset-btn" onclick="exportAndReset()">
+            📁 収穫が始まったのでリセットする<br>
+            <span style="font-size:0.75em; font-weight:normal; display:block; margin-top:8px;">(現在表示中の圃場データをCSV保存後に全消去します)</span>
+        </button>
+
+        <div class="backup-section">
+            <h3 style="color:#555; margin-top:0; font-size:1.5em;">💻 データ移行・全バックアップ</h3>
+            <div class="backup-row">
+                <button class="backup-btn btn-export-all" onclick="exportAllData()">⬆️ 全データをバックアップ</button>
+                <label class="backup-btn btn-import-all" for="importCsvInput">⬇️ データを復元 (読込)</label>
+                <input type="file" id="importCsvInput" accept=".csv" style="display: none;" onchange="importData(event)">
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="dateModal">
+    <div class="modal-content">
+        <div class="modal-calendar-header">
+            <button onclick="changeModalMonth(-1)">◀ 前月</button>
+            <span id="modalMonthTitle">2026年 3月</span>
+            <button onclick="changeModalMonth(1)">次月 ▶</button>
+        </div>
+        <table class="modal-calendar-table">
+            <thead>
+                <tr>
+                    <th style="color:#d32f2f;">日</th>
+                    <th>月</th>
+                    <th>火</th>
+                    <th>水</th>
+                    <th>木</th>
+                    <th>金</th>
+                    <th style="color:#1976d2;">土</th>
+                </tr>
+            </thead>
+            <tbody id="modalCalendarBody"></tbody>
+        </table>
+        <button class="btn-cancel-modal" onclick="closeDateModal()">キャンセルして戻る</button>
+    </div>
+</div>
+
+<script>
+    const ADMIN_EMAIL = "admin@nakase.com"; // ★管理者のアドレス
+    let auth = null;
+
+    function handleLogin() {
+        const email = document.getElementById('login-email').value.trim();
+        const password = document.getElementById('login-password').value.trim();
+        const errorMsg = document.getElementById('login-error');
+        
+        if (!email || !password) {
+            errorMsg.innerText = "IDとパスワードを入力してください";
+            errorMsg.style.display = "block";
+            return;
+        }
+
+        auth.signInWithEmailAndPassword(email, password)
+            .catch((error) => {
+                errorMsg.innerText = "IDまたはパスワードが間違っています";
+                errorMsg.style.display = "block";
+            });
+    }
+
+    function handleLogout() {
+        if(confirm("ログアウトしますか？")) auth.signOut();
+    }
+    const firebaseConfig = {
+      apiKey: "AIzaSyC7HFMZyPqgBJ8gi_1fbiQ50DxmntqKX_U",
+      authDomain: "nakase-farm.firebaseapp.com",
+      projectId: "nakase-farm",
+      storageBucket: "nakase-farm.firebasestorage.app",
+      messagingSenderId: "429227214160",
+      appId: "1:429227214160:web:41551527473610221d9855"
+    };
+    firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth(); // ★追加
+
+    // ★追加：ログイン状態を監視する門番
+    auth.onAuthStateChanged(async (user) => {
+        const loginScreen = document.getElementById('login-screen');
+        const mainContainer = document.getElementById('main-container');
+
+        if (user) {
+            if (user.email === ADMIN_EMAIL) {
+                // 管理者の場合のみ表示し、アプリの初期化をスタート
+                loginScreen.style.display = 'none';
+                mainContainer.style.display = 'block'; 
+                // もし初期化関数(init)がまだ呼ばれていなければ呼ぶ
+                if (document.getElementById('setSelector').children.length === 0) {
+                    init();
+                }
+            } else {
+                // 管理者以外は追い出す
+                alert("⚠️ このアプリは管理者専用です。アクセス権限がありません。");
+                await auth.signOut(); 
+                loginScreen.style.display = 'flex';
+                mainContainer.style.display = 'none';
+            }
+        } else {
+            loginScreen.style.display = 'flex';
+            mainContainer.style.display = 'none';
+        }
+    });
+
+    let db = null;
+    try {
+        if(firebase.apps.length > 0) {
+            db = firebase.firestore();
+            db.enablePersistence().catch(function(err) {});
+            document.getElementById('syncStatus').innerText = "☁️ リアルタイム同期中";
+        }
+    } catch(e) {
+        console.warn("Firebaseが設定されていません。一時的にローカルで動作します。");
+    }
+
+    const SETS = ['①', '②', '③', '④', '⑤', '⑥', 'S1', 'S2', 'S3'];
+    
+    let state = {
+        date: getTodayStr(),
+        activeSet: '①',
+        selectedValue: null,
+        harvestData: JSON.parse(localStorage.getItem('tomatoHarvestData')) || {}
+    };
+
+    let modalYear = parseInt(state.date.split('-')[0]);
+    let modalMonth = parseInt(state.date.split('-')[1]) - 1;
+
+    const dateDisplayBtnEl = document.getElementById('dateDisplayBtn');
+    const setSelectorEl = document.getElementById('setSelector');
+    const displaySetNameEl = document.getElementById('displaySetName');
+    const weightTabsEl = document.getElementById('weightTabs');
+    const recordBtnEl = document.getElementById('recordBtn');
+    const dailyTotalEl = document.getElementById('dailyTotal');
+    const dailyTotalCountEl = document.getElementById('dailyTotalCount'); 
+    const cumulativeTotalEl = document.getElementById('cumulativeTotal');
+    const historyListEl = document.getElementById('historyList');
+    const noHistoryMsgEl = document.getElementById('noHistoryMsg');
+
+    function init() {
+        SETS.forEach(set => {
+            const btn = document.createElement('button');
+            btn.className = `set-btn ${set === state.activeSet ? 'active' : ''}`;
+            btn.innerText = set;
+            btn.onclick = () => {
+                state.activeSet = set;
+                state.selectedValue = null;
+                updateUI();
+            };
+            setSelectorEl.appendChild(btn);
+        });
+
+        // 1行目と2行目で分ける
+        const topRowNums = [7, 8, 9, 10];
+        const bottomRowNums = [6, 5, 4, 3, 2, 1];
+
+        const topRowDiv = document.createElement('div');
+        topRowDiv.className = 'weight-row-top';
+        topRowNums.forEach(i => {
+            const btn = document.createElement('button');
+            btn.className = 'weight-btn large'; // 大きめのクラス
+            btn.innerText = i;
+            btn.onclick = () => {
+                state.selectedValue = (state.selectedValue === i) ? null : i;
+                updateUI();
+            };
+            topRowDiv.appendChild(btn);
+        });
+
+        const bottomRowDiv = document.createElement('div');
+        bottomRowDiv.className = 'weight-row-bottom';
+        bottomRowNums.forEach(i => {
+            const btn = document.createElement('button');
+            btn.className = 'weight-btn normal'; // 標準のクラス
+            btn.innerText = i;
+            btn.onclick = () => {
+                state.selectedValue = (state.selectedValue === i) ? null : i;
+                updateUI();
+            };
+            bottomRowDiv.appendChild(btn);
+        });
+
+        weightTabsEl.appendChild(topRowDiv);
+        weightTabsEl.appendChild(bottomRowDiv);
+
+        setupRealtimeListeners();
+        updateUI();
+    }
+
+    function formatJapaneseDate(dateStr) {
+        const parts = dateStr.split('-');
+        return `${parts[0]}年${parseInt(parts[1])}月${parseInt(parts[2])}日`;
+    }
+
+    function openDateModal() {
+        const parts = state.date.split('-');
+        modalYear = parseInt(parts[0]);
+        modalMonth = parseInt(parts[1]) - 1;
+        renderDateModal();
+        document.getElementById('dateModal').style.display = 'flex';
+    }
+
+    function closeDateModal() {
+        document.getElementById('dateModal').style.display = 'none';
+    }
+
+    function changeModalMonth(diff) {
+        modalMonth += diff;
+        if (modalMonth > 11) { modalMonth = 0; modalYear++; }
+        else if (modalMonth < 0) { modalMonth = 11; modalYear--; }
+        renderDateModal();
+    }
+
+    function renderDateModal() {
+        document.getElementById('modalMonthTitle').innerText = `${modalYear}年 ${modalMonth + 1}月`;
+        const tbody = document.getElementById('modalCalendarBody');
+        tbody.innerHTML = '';
+        
+        const firstDay = new Date(modalYear, modalMonth, 1).getDay();
+        const lastDate = new Date(modalYear, modalMonth + 1, 0).getDate();
+        
+        let currentWeekRow = document.createElement('tr');
+        
+        for (let i = 0; i < firstDay; i++) {
+            currentWeekRow.appendChild(document.createElement('td'));
+        }
+        
+        for(let d = 1; d <= lastDate; d++) {
+            const td = document.createElement('td');
+            td.innerText = d;
+            const checkDate = `${modalYear}-${String(modalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            if (checkDate === state.date) td.classList.add('selected');
+            
+            td.onclick = () => {
+                state.date = checkDate;
+                state.selectedValue = null;
+                closeDateModal();
+                updateUI();
+            };
+            currentWeekRow.appendChild(td);
+            
+            if (new Date(modalYear, modalMonth, d).getDay() === 6) {
+                tbody.appendChild(currentWeekRow);
+                currentWeekRow = document.createElement('tr');
+            }
+        }
+        
+        if (currentWeekRow.children.length > 0 && currentWeekRow.children.length < 7) {
+            while (currentWeekRow.children.length < 7) {
+                currentWeekRow.appendChild(document.createElement('td'));
+            }
+            tbody.appendChild(currentWeekRow);
+        }
+    }
+
+    function setupRealtimeListeners() {
+        if(!db) return;
+        
+        db.collection('weighing_records').onSnapshot(snapshot => {
+            let dataChanged = false;
+            snapshot.docChanges().forEach(change => {
+                const dateKey = change.doc.id;
+                if (change.type === "added" || change.type === "modified") {
+                    state.harvestData[dateKey] = change.doc.data().data || {};
+                    dataChanged = true;
+                }
+                if (change.type === "removed") {
+                    delete state.harvestData[dateKey];
+                    dataChanged = true;
+                }
+            });
+            
+            if(dataChanged) {
+                localStorage.setItem('tomatoHarvestData', JSON.stringify(state.harvestData));
+                updateUI();
+            }
+        });
+    }
+
+    function getTodayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function playSuccessSound() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+
+            const playTone = (freq, time, duration) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine'; 
+                osc.frequency.value = freq;
+                
+                gain.gain.setValueAtTime(0, ctx.currentTime + time);
+                gain.gain.linearRampToValueAtTime(1, ctx.currentTime + time + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + time + duration);
+                
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + time);
+                osc.stop(ctx.currentTime + time + duration);
+            };
+
+            playTone(523.25, 0.0, 0.3);
+            playTone(659.25, 0.05, 0.3);
+            playTone(783.99, 0.1, 0.3);
+            playTone(1046.50, 0.15, 0.5);
+        } catch(e) {
+            console.warn("音声の再生に対応していない端末です", e);
+        }
+    }
+
+    function recordHarvest() {
+        if (state.selectedValue === null) return;
+        if (!state.harvestData[state.date]) state.harvestData[state.date] = {};
+        if (!state.harvestData[state.date][state.activeSet]) state.harvestData[state.date][state.activeSet] = [];
+        
+        state.harvestData[state.date][state.activeSet].push(state.selectedValue);
+        
+        saveData(state.date); 
+        state.selectedValue = null;
+        updateUI();
+
+        playSuccessSound();
+    }
+
+    function deleteRecord(index) {
+        if (confirm('このカゴの記録を削除してよろしいですか？')) {
+            state.harvestData[state.date][state.activeSet].splice(index, 1);
+            saveData(state.date); 
+            updateUI();
+        }
+    }
+
+    function updateUI() {
+        dateDisplayBtnEl.innerText = formatJapaneseDate(state.date);
+
+        Array.from(setSelectorEl.children).forEach(btn => {
+            btn.className = `set-btn ${btn.innerText === state.activeSet ? 'active' : ''}`;
+        });
+        displaySetNameEl.innerText = `圃場: ${state.activeSet} の計量記録`;
+
+        document.querySelectorAll('.weight-btn').forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.innerText) === state.selectedValue);
+        });
+
+        if (state.selectedValue === null) {
+            recordBtnEl.disabled = true;
+            recordBtnEl.innerText = "数値をタップして 記録する";
+        } else {
+            recordBtnEl.disabled = false;
+            recordBtnEl.innerText = `【 ${state.selectedValue} kg 】を 記録する`;
+        }
+
+        let dailyTotal = 0; let cumTotal = 0; let todayRecords = [];
+        if (state.harvestData[state.date] && state.harvestData[state.date][state.activeSet]) {
+            todayRecords = state.harvestData[state.date][state.activeSet];
+            dailyTotal = todayRecords.reduce((a, b) => a + b, 0);
+        }
+        for (const dStr in state.harvestData) {
+            if (state.harvestData[dStr][state.activeSet]) {
+                cumTotal += state.harvestData[dStr][state.activeSet].reduce((a, b) => a + b, 0);
+            }
+        }
+
+        dailyTotalEl.innerText = dailyTotal;
+        dailyTotalCountEl.innerText = todayRecords.length; 
+        cumulativeTotalEl.innerText = cumTotal;
+
+        historyListEl.innerHTML = '';
+        if (todayRecords.length > 0) {
+            noHistoryMsgEl.style.display = 'none';
+            // ▼ここを変更：元の順番の「何カゴ目か」と「削除の的」を保ったまま、表示順だけ反転させる
+            const reversedRecords = todayRecords.map((weight, index) => ({ weight, originalIndex: index })).reverse();
+            reversedRecords.forEach(record => {
+                const li = document.createElement('li');
+                li.className = 'history-item';
+                li.innerHTML = `<div class="history-num">${record.originalIndex + 1} カゴ目</div><div class="history-weight">${record.weight} kg</div><button class="delete-record-btn" onclick="deleteRecord(${record.originalIndex})">取消</button>`;
+                historyListEl.appendChild(li);
+            });
+        } else {
+            noHistoryMsgEl.style.display = 'block';
+        }
+    }
+
+    function saveData(dateStr = state.date) {
+        localStorage.setItem('tomatoHarvestData', JSON.stringify(state.harvestData));
+        
+        if(db) {
+            if(state.harvestData[dateStr] && Object.keys(state.harvestData[dateStr]).length > 0) {
+                db.collection('weighing_records').doc(dateStr).set({ data: state.harvestData[dateStr] });
+            } else {
+                db.collection('weighing_records').doc(dateStr).delete();
+            }
+        }
+    }
+
+    function exportAllData() {
+        let csvContent = '\uFEFF選果日,圃場,カゴ番号,重量\n';
+        let count = 0;
+        
+        const sortedDates = Object.keys(state.harvestData).sort();
+        sortedDates.forEach(dateStr => {
+            SETS.forEach(set => {
+                const records = state.harvestData[dateStr][set];
+                if (records && records.length > 0) {
+                    records.forEach((weight, idx) => {
+                        csvContent += `${dateStr},${set},${idx + 1},${weight}\n`;
+                        count++;
+                    });
+                }
+            });
+        });
+        
+        if (count === 0) { alert('バックアップするデータがありません。'); return; }
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `全ミニトマト選果計量データ_バックアップ_${getTodayStr()}.csv`;
+        link.click();
+    }
+
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const lines = e.target.result.split('\n');
+            if (lines.length < 1 || (!lines[0].includes('選果日') && !lines[0].includes('日付')) || !lines[0].includes('重量')) {
+                alert('このアプリで出力したCSVファイルを選択してください。');
+                return;
+            }
+
+            let newHarvestData = { ...state.harvestData };
+            let count = 0;
+            let modifiedDates = new Set(); 
+
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i].trim()) continue;
+                const cols = lines[i].replace('\uFEFF', '').split(',');
+                
+                if (cols.length >= 4) {
+                    const dateStr = cols[0];
+                    const set = cols[1];
+                    const weight = parseInt(cols[3], 10);
+
+                    if (SETS.includes(set) && !isNaN(weight)) {
+                        if (!newHarvestData[dateStr]) newHarvestData[dateStr] = {};
+                        if (!newHarvestData[dateStr][set]) newHarvestData[dateStr][set] = [];
+                        
+                        newHarvestData[dateStr][set].push(weight);
+                        modifiedDates.add(dateStr);
+                        count++;
+                    }
+                }
+            }
+
+            state.harvestData = newHarvestData;
+            
+            modifiedDates.forEach(dateStr => {
+                saveData(dateStr);
+            });
+            
+            updateUI();
+            
+            alert(`データの復元とクラウド同期が完了しました！（読み込み件数: ${count}件）\n※重複読込にご注意ください。`);
+            document.getElementById('importCsvInput').value = '';
+        };
+        reader.readAsText(file, 'UTF-8');
+    }
+
+    function exportAndReset() {
+        const set = state.activeSet;
+        if (confirm(`⚠️【重要確認】\n\n現在表示している 圃場「${set}」 の今までの記録をCSVファイルに保存し、その後アプリから全データを削除（リセット）します。\n\nよろしいですか？`)) {
+            let csvContent = '\uFEFF選果日,圃場,カゴ番号,重量\n';
+            let hasData = false;
+            const sortedDates = Object.keys(state.harvestData).sort();
+            sortedDates.forEach(dateStr => {
+                const records = state.harvestData[dateStr][set];
+                if (records && records.length > 0) {
+                    hasData = true;
+                    records.forEach((weight, idx) => { csvContent += `${dateStr},${set},${idx + 1},${weight}\n`; });
+                }
+            });
+            
+            if (!hasData) { alert(`保存・リセットする「${set}」のデータがありません。`); return; }
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a"); link.href = URL.createObjectURL(blob);
+            link.download = `ミニトマト選果データ_${set}圃場_${getTodayStr()}.csv`;
+            link.click();
+            
+            setTimeout(() => {
+                if (confirm('CSVの保存は完了しましたか？\n「OK」を押すとアプリ内のデータをリセットし、クラウドにも反映します。')) {
+                    sortedDates.forEach(dateStr => {
+                        if (state.harvestData[dateStr][set]) {
+                            delete state.harvestData[dateStr][set];
+                            if (Object.keys(state.harvestData[dateStr]).length === 0) {
+                                delete state.harvestData[dateStr];
+                            }
+                            saveData(dateStr);
+                        }
+                    });
+                    state.selectedValue = null; 
+                    updateUI();
+                    alert(`圃場「${set}」のデータをリセットしました。`);
+                }
+            }, 1000);
+        }
+    }
+
+    init();
+
+    // ★魔法の合言葉を v=8 に更新！
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js?v=9');
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "id": "nakase-staff-app",
+  "name": "ナカセ農園 タイムカード",
+  "short_name": "打刻",
+  "start_url": "./",
+  "display": "browser",
+  "background_color": "#f0f4f0",
+  "theme_color": "#2E7D32",
+  "icons": [
+  {
+    "src": "./tomato-icon.png", 
+    "sizes": "192x192",
+    "type": "image/png",
+    "purpose": "any maskable"
+  },
+  {
+    "src": "./tomato-icon.png", 
+    "sizes": "512x512",
+    "type": "image/png",
+    "purpose": "any maskable"
+  }
+]
+}

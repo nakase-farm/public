@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<title>作業管理アプリ (v19)</title>
+<style>
+    :root { --primary: #2E7D32; --bg: #f4f6f8; --card: #ffffff; --text: #333; }
+    body { font-family: 'Helvetica Neue', Arial, sans-serif; background: var(--bg); margin: 0; padding: 0; color: var(--text); overflow-x: hidden; }
+    
+    .tab-nav { display: flex; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; }
+    .tab-btn { flex: 1; padding: 15px 0; text-align: center; font-weight: bold; font-size: 1.05em; color: #888; cursor: pointer; border-bottom: 3px solid transparent; transition: 0.2s; }
+    .tab-btn.active { color: var(--primary); border-bottom: 3px solid var(--primary); background: #f0f8f0; }
+
+    .page-content { padding: 15px; display: none; padding-bottom: 80px; }
+    .page-content.active { display: block; }
+
+    .card { background: var(--card); border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .section-title { font-size: 1.2em; color: var(--primary); border-bottom: 2px solid #e0e0e0; padding-bottom: 8px; margin-top: 0; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+
+    /* 班分け */
+    .staff-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+    .staff-name { font-weight: bold; font-size: 1.1em; }
+    .group-toggles { display: flex; gap: 4px; }
+    .g-btn { padding: 8px 14px; border: 1px solid #ccc; background: #fafafa; border-radius: 6px; font-weight: bold; color: #aaa; font-size: 0.9em; cursor: pointer;}
+    .g-btn.active-a { background: #FFCDD2; color: #C62828; border-color: #EF9A9A; }
+    .g-btn.active-b { background: #BBDEFB; color: #1565C0; border-color: #90CAF9; }
+    .g-btn.active-c { background: #C8E6C9; color: #2E7D32; border-color: #A5D6A7; }
+    .g-btn.active-d { background: #FFF9C4; color: #F57F17; border-color: #FFF59D; }
+
+    /* 作業指示カード */
+    .task-group-box { border: 2px solid #ddd; border-radius: 10px; padding: 12px; margin-bottom: 20px; background: #fff; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+    .assigned-staff-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #eee; min-height: 25px; }
+    .assigned-staff-badge { padding: 6px 4px; border-radius: 8px; font-size: 1em; font-weight: bold; text-align: center; width: calc(33.3% - 4px); box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+    #assigned-A .assigned-staff-badge { background: #FFCDD2; color: #C62828; border-color: #EF9A9A; }
+    #assigned-B .assigned-staff-badge { background: #BBDEFB; color: #1565C0; border-color: #90CAF9; }
+    #assigned-C .assigned-staff-badge { background: #C8E6C9; color: #2E7D32; border-color: #A5D6A7; }
+    #assigned-D .assigned-staff-badge { background: #FFF9C4; color: #F57F17; border-color: #FFF59D; }
+    .task-item { background: #f9f9f9; border-left: 5px solid var(--primary); padding: 12px; margin-bottom: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; font-size:1.1em; font-weight:bold;}
+    .btn-add-task { width: 100%; padding: 15px; background: #E8F5E9; color: var(--primary); border: 2px dashed var(--primary); border-radius: 8px; font-weight: bold; font-size: 1.1em; margin-top: 5px; cursor: pointer; }
+    .remark-area { width: 100%; margin-top: 10px; border: 1px solid #ddd; border-radius: 8px; padding: 10px; box-sizing: border-box; font-size: 0.95em; background: #fffef0; resize: none; min-height: 60px; font-family: inherit; }
+
+    /* 作業確認画面 */
+    .work-confirm-card { background: #fff; border: 2px solid #ddd; border-radius: 12px; padding: 15px; margin-bottom: 20px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+    .work-task-row { margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px dashed #eee; }
+    .prog-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px; }
+    .prog-btn { padding: 12px 2px; text-align: center; border: 1px solid #ccc; background: #f5f5f5; border-radius: 8px; font-size: 0.85em; font-weight: bold; color: #666; cursor: pointer; display: flex; flex-direction: column; align-items: center; transition: 0.1s; }
+    .prog-btn span { font-size: 1.6em; margin-bottom: 4px; }
+    .prog-btn.active-100 { background: #E8F5E9; color: #2E7D32; border-color: #2E7D32; }
+    .prog-btn.active-80 { background: #E3F2FD; color: #1565C0; border-color: #1565C0; }
+    .prog-btn.active-50 { background: #FFF3E0; color: #E65100; border-color: #E65100; }
+    .prog-btn.active-20 { background: #EFEBE9; color: #5D4037; border-color: #5D4037; }
+    
+    /* 報告ボタンのスタイル切り替え用 */
+    .btn-report { width:100%; padding:15px; background:#1976D2; color:white; border:none; border-radius:8px; font-weight:bold; margin-top:15px; font-size:1.1em; cursor:pointer; transition:0.2s; }
+    .btn-report.submitted { background:#388E3C; }
+
+    /* 作業記録（タイムライン） */
+    .log-date-header { font-size: 1.1em; font-weight: bold; color: #fff; background: #78909C; padding: 6px 15px; border-radius: 20px; display: inline-block; margin: 20px 0 10px 0; }
+    .log-card { background: #fff; border-left: 6px solid #ccc; padding: 12px; margin-bottom: 12px; border-radius: 0 8px 8px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .log-card.bd-a { border-left-color: #C62828; } .log-card.bd-b { border-left-color: #1565C0; } .log-card.bd-c { border-left-color: #2E7D32; } .log-card.bd-d { border-left-color: #F57F17; }
+    .log-group-title { font-weight: bold; font-size: 1.05em; display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+    .log-task-item { font-size: 1em; font-weight:bold; color: #333; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+    .log-memo { background: #fffef0; padding: 8px; border-radius: 6px; font-size: 0.9em; color: #555; border: 1px solid #eee; margin-top: 8px; white-space: pre-wrap; }
+
+    /* カレンダーモーダル */
+    .modal-full { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #f0f0f0; z-index: 2000; flex-direction: column; }
+    .cal-toolbar { padding: 10px 15px; background: var(--primary); color: white; display: flex; justify-content: space-between; align-items: center; z-index: 10;}
+    .cal-scroll-area { flex: 1; overflow: auto; padding: 10px; }
+    #calGridContainer { background: #fff; border: 1px solid #ccc; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: 0 auto; width: 1400px; transition: width 0.3s; }
+    #calGridContainer.fit-mode { width: 100% !important; min-width: auto; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: #ddd; }
+    .cal-header { background: #f5f5f5; text-align: center; padding: 10px 0; font-weight: bold; font-size: 1em; }
+    .cal-day { background: #fff; min-height: 100px; padding: 5px; }
+    .cal-day-num { font-weight: bold; color: #555; border-bottom: 1px solid #eee; margin-bottom: 3px;}
+    .cal-item { font-size: 0.9em; line-height: 1.2; margin-bottom: 3px; padding: 3px; border-radius: 4px; background: #e8f5e9; color: #1b5e20; border: 1px solid #c8e6c9; font-weight: bold; }
+
+    .btn-fixed-bottom { position: fixed; bottom: 15px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 400px; padding: 15px; background: #FF9800; color: white; border: none; border-radius: 30px; font-size: 1.2em; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.3); z-index: 90; cursor: pointer; }
+    .btn-cal-open { background: #1976D2; color: white; padding: 8px 12px; border-radius: 20px; font-size: 0.75em; border: none; font-weight: bold; cursor: pointer; }
+
+    /* 作業追加モーダル */
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: flex-end; }
+    .modal-content { background: #fff; width: 100%; border-radius: 20px 20px 0 0; padding: 20px; box-sizing: border-box; max-height: 92vh; overflow-y: auto; }
+    .modal-header { font-size: 1.3em; font-weight: bold; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+    .grid-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .grid-btns.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .select-btn { padding: 16px 5px; background: #f5f5f5; border: 2px solid #e0e0e0; border-radius: 12px; font-weight: bold; font-size: 1.05em; color: #333; text-align: center; cursor: pointer; display:flex; align-items:center; justify-content:center; line-height: 1.2; }
+    .step-title { font-size: 1.1em; color: #666; margin-bottom: 15px; margin-top: 10px; text-align: center; font-weight: bold; }
+    .step-area { display: none; }
+    .step-area.active { display: block; }
+</style>
+</head>
+<body>
+
+<div class="tab-nav">
+    <div class="tab-btn active" onclick="switchTab('pageTask', this)">📝 指示作成</div>
+    <div class="tab-btn" id="tabWork" onclick="switchTab('pageWork', this)">🚜 作業確認</div>
+    <div class="tab-btn" id="tabLog" onclick="switchTab('pageLog', this)">📅 作業記録</div>
+</div>
+
+<div id="pageTask" class="page-content active">
+    <div class="card">
+        <div class="section-title">
+            <span>明日の出勤者</span>
+            <button class="btn-cal-open" onclick="openCalendar()">📅 カレンダー表示</button>
+        </div>
+        <div id="staffListArea"></div>
+    </div>
+
+    <div id="taskGroupContainer">
+        <div class="task-group-box" style="border-color:#C62828;">
+            <h3 style="margin:0 0 10px 0; color:#C62828;">🅰️ Aグループ</h3>
+            <div class="assigned-staff-list" id="assigned-A"></div>
+            <div id="taskList-A"></div>
+            <button class="btn-add-task" onclick="openTaskModal('A')">＋ A班に作業を追加</button>
+            <textarea id="remark-A" class="remark-area" placeholder="A班への伝達事項・備考"></textarea>
+        </div>
+        <div class="task-group-box" style="border-color:#1565C0;">
+            <h3 style="margin:0 0 10px 0; color:#1565C0;">🅱️ Bグループ</h3>
+            <div class="assigned-staff-list" id="assigned-B"></div>
+            <div id="taskList-B"></div>
+            <button class="btn-add-task" onclick="openTaskModal('B')">＋ B班に作業を追加</button>
+            <textarea id="remark-B" class="remark-area" placeholder="B班への伝達事項・備考"></textarea>
+        </div>
+        <div class="task-group-box" style="border-color:#2E7D32;">
+            <h3 style="margin:0 0 10px 0; color:#2E7D32;">🅲 Cグループ</h3>
+            <div class="assigned-staff-list" id="assigned-C"></div>
+            <div id="taskList-C"></div>
+            <button class="btn-add-task" onclick="openTaskModal('C')">＋ C班に作業を追加</button>
+            <textarea id="remark-C" class="remark-area" placeholder="C班への伝達事項・備考"></textarea>
+        </div>
+        <div class="task-group-box" style="border-color:#F57F17;">
+            <h3 style="margin:0 0 10px 0; color:#F57F17;">🅳 Dグループ</h3>
+            <div class="assigned-staff-list" id="assigned-D"></div>
+            <div id="taskList-D"></div>
+            <button class="btn-add-task" onclick="openTaskModal('D')">＋ D班に作業を追加</button>
+            <textarea id="remark-D" class="remark-area" placeholder="D班への伝達事項・備考"></textarea>
+        </div>
+    </div>
+    <button class="btn-fixed-bottom" onclick="sendPlanToWork()">💾 この指示を決定（現場へ送信）</button>
+</div>
+
+<div id="pageWork" class="page-content">
+    <div id="workEmptyMsg" style="text-align:center; padding:40px 20px; color:#888;">
+        <h2 style="color:#aaa;">🚜 待機中</h2>
+        <p>指示が送信されるとここに表示されます。</p>
+    </div>
+    <div id="workActiveArea" style="display:none;"></div>
+</div>
+
+<div id="pageLog" class="page-content" style="background:#e9ebee; min-height:100vh; margin:-15px; padding:15px; padding-bottom:80px;">
+    <div id="logTimeline">
+        <!-- JSで入力された記録がここに追加されます -->
+        <div class="log-date-header">実績サンプル</div>
+        <div class="log-card bd-a">
+            <div class="log-group-title">
+                <span style="color:#C62828;">🔠 Aグループ</span>
+                <span style="font-size:0.8em; color:#666; font-weight:normal;">(山田, 鈴木)</span>
+            </div>
+            <div class="log-task-item">1. 収穫 ①南 <span></span></div>
+            <div class="log-task-item">2. 定植 ③ <span>🌗</span></div>
+        </div>
+    </div>
+</div>
+
+<div id="taskModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header"><span id="modalTitle">作業の追加</span><span onclick="closeTaskModal()" style="font-size:1.5em; color:#888; cursor:pointer;">×</span></div>
+        <div id="stepTask" class="step-area active">
+            <div class="step-title">① 作業内容を選択</div>
+            <div style="font-size:0.85em; color:#D32F2F; font-weight:bold; margin-bottom:5px;">▼ 収穫</div>
+            <div class="grid-btns cols-1" id="btnsHarvestTask"></div>
+            <div style="font-size:0.85em; color:#0288D1; font-weight:bold; margin-top:15px; margin-bottom:5px;">▼ 一般作業</div>
+            <div class="grid-btns cols-2" id="btnsNormalTask"></div>
+            <div style="font-size:0.85em; color:#8E24AA; font-weight:bold; margin-top:15px; margin-bottom:5px;">▼ 苗の作業</div>
+            <div class="grid-btns cols-2" id="btnsNaeTask"></div>
+            <div style="font-size:0.85em; color:#E65100; font-weight:bold; margin-top:20px; margin-bottom:5px;">▼ 他の班に合流</div>
+            <div class="grid-btns cols-2" id="btnsJoinTask"></div>
+        </div>
+        <div id="stepPlace" class="step-area">
+            <div class="step-title">② 場所を選択 <br><span id="dispSelectedTask" style="color:var(--primary); font-size:1.2em;"></span></div>
+            <div class="grid-btns cols-3" id="btnsPlace"></div>
+        </div>
+        <div id="stepZone" class="step-area">
+            <div class="step-title">③ 区画を選択 <br><span id="dispSelectedPlace" style="color:var(--primary); font-size:1.2em;"></span></div>
+            <div class="grid-btns cols-2" id="btnsZone"></div>
+        </div>
+        <div id="stepContinue" class="step-area">
+            <div class="step-title">④ 新規ですか？ つづきですか？ <br><span id="dispSelectedDetails" style="color:var(--primary); font-size:1.2em;"></span></div>
+            <div class="grid-btns cols-2">
+                <div class="select-btn" onclick="finishSelection(false)">新規スタート</div>
+                <div class="select-btn" style="color:#E65100;" onclick="finishSelection(true)">つづきから</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="calModal" class="modal-full">
+    <div class="cal-toolbar">
+        <span style="font-weight:bold; font-size:1.1em;">📅 作業カレンダー</span>
+        <div style="display:flex; gap:8px;">
+            <button onclick="toggleCalSize()" id="btnCalToggle" style="background:#81C784; color:white; border:none; padding:5px 12px; border-radius:15px; font-weight:bold; font-size:0.85em; cursor:pointer;">全体表示にする</button>
+            <button onclick="closeCalendar()" style="background:white; color:var(--primary); border:none; padding:5px 12px; border-radius:15px; font-weight:bold; cursor:pointer;">閉じる</button>
+        </div>
+    </div>
+    <div class="cal-scroll-area">
+        <div id="calGridContainer">
+            <div class="calendar-grid cal-header">
+                <div>日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div>土</div>
+            </div>
+            <div class="calendar-grid" id="calendarBody"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function switchTab(pageId, btnElement) {
+        document.querySelectorAll('.page-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(pageId).classList.add('active');
+        btnElement.classList.add('active');
+        const bf = document.querySelector('.btn-fixed-bottom');
+        if(bf) bf.style.display = (pageId === 'pageTask') ? 'block' : 'none';
+    }
+
+    let currentStaffData = [
+        { id: 'u1', name: '山田 太郎', group: '' }, { id: 'u2', name: '鈴木 花子', group: '' }, { id: 'u3', name: '佐藤 次郎', group: '' },
+        { id: 'u4', name: '鈴木 一郎', group: '' }, { id: 'u5', name: '田中 健太', group: '' }
+    ];
+
+    function formatShortName(fullName) {
+        const parts = fullName.split(/[ 　]+/); return parts.length >= 2 ? `${parts[0]}(${parts[1].charAt(0)})` : fullName; 
+    }
+
+    function renderStaffList() {
+        const area = document.getElementById('staffListArea');
+        area.innerHTML = currentStaffData.map(s => `
+            <div class="staff-row"><span class="staff-name">${s.name}</span>
+                <div class="group-toggles">
+                    ${['A','B','C','D'].map(g => `<div class="g-btn ${s.group===g?'active-'+g.toLowerCase():''}" onclick="toggleStaffGroup('${s.id}', '${g}')">${g}</div>`).join('')}
+                </div>
+            </div>`).join('');
+        ['A', 'B', 'C', 'D'].forEach(g => {
+            const assigned = currentStaffData.filter(s => s.group === g);
+            const el = document.getElementById(`assigned-${g}`);
+            if(el) el.innerHTML = assigned.length > 0 ? assigned.map(s => `<div class="assigned-staff-badge">${formatShortName(s.name)}</div>`).join('') : '<span style="color:#aaa; font-size:0.85em; padding-left:5px;">担当未設定</span>';
+        });
+    }
+
+    function toggleStaffGroup(id, group) {
+        const s = currentStaffData.find(x => x.id === id);
+        s.group = (s.group === group) ? '' : group; renderStaffList();
+    }
+    renderStaffList();
+
+    const tasksHarvest = ['収穫'];
+    const tasksNormal = ['種まき', '定植', '苗広げ', '誘引', '芽かき', '芽かき（大きい芽だけ）', 'ホルモン', '全摘芯', '根詰まり', '葉かき', '葉かき（3段目まで）', '片付け', 'ベッド洗い'];
+    const tasksNae = ['苗移植', '苗移動', '定植準備'];
+    const placesNae = ['苗場', '苗場S'];
+    const placesMain = ['①', '②', '③', '④', '⑤', '⑥'];
+    const placesSub = ['S1', 'S2', 'S3'];
+    let currentG = ''; let tmpT = ''; let tmpP = ''; let tmpZ = '';
+
+    function openTaskModal(g) {
+        currentG = g; document.getElementById('modalTitle').innerText = `${g}班の作業を追加`;
+        document.querySelectorAll('.step-area').forEach(el => el.classList.remove('active'));
+        document.getElementById('stepTask').classList.add('active');
+        tmpT = ''; tmpP = ''; tmpZ = ''; renderTaskButtons();
+        document.getElementById('taskModal').style.display = 'flex';
+    }
+    function closeTaskModal() { document.getElementById('taskModal').style.display = 'none'; }
+    function renderTaskButtons() {
+        const r = (arr, id) => document.getElementById(id).innerHTML = arr.map(t => `<div class="select-btn" onclick="selectTask('${t}')">${t}</div>`).join('');
+        document.getElementById('btnsJoinTask').innerHTML = ['A','B','C','D'].filter(g => g !== currentG).map(g => `<div class="select-btn" style="color:#E65100;" onclick="selectTask('${g}に合流')">${g}に合流</div>`).join('');
+        r(tasksHarvest, 'btnsHarvestTask'); r(tasksNormal, 'btnsNormalTask'); r(tasksNae, 'btnsNaeTask');
+    }
+    function selectTask(t) {
+        tmpT = t; if(t.includes('合流')) { finishJoin(t); return; }
+        document.getElementById('dispSelectedTask').innerText = `【${t}】`;
+        document.getElementById('stepTask').classList.remove('active'); document.getElementById('stepPlace').classList.add('active');
+        let ps = tasksNae.includes(t) ? placesNae : [...placesMain, ...placesSub];
+        document.getElementById('btnsPlace').innerHTML = ps.map(p => `<div class="select-btn" onclick="selectPlace('${p}')">${p}</div>`).join('');
+    }
+    function selectPlace(p) {
+        tmpP = p;
+        if(tmpT === '収穫') {
+            document.getElementById('dispSelectedPlace').innerText = `【${p}】`;
+            document.getElementById('stepPlace').classList.remove('active'); document.getElementById('stepZone').classList.add('active');
+            // ★ ここを修正：「全」を常に追加する
+            let zs = placesMain.includes(p) ? ['北', '南', '全'] : ['東', '西', '全'];
+            document.getElementById('btnsZone').innerHTML = zs.map(z => `<div class="select-btn" onclick="selectZone('${z}')">${z}</div>`).join('');
+        } else if (tasksNae.includes(tmpT)) { finishSelection(false); }
+        else { openContinueStep(); }
+    }
+    function selectZone(z) { tmpZ = z; openContinueStep(); }
+    function openContinueStep() {
+        document.getElementById('stepPlace').classList.remove('active'); document.getElementById('stepZone').classList.remove('active');
+        document.getElementById('stepContinue').classList.add('active');
+        document.getElementById('dispSelectedDetails').innerText = `【${tmpT} ${tmpP}${tmpZ}】`;
+    }
+    function finishJoin(txt) {
+        const list = document.getElementById(`taskList-${currentG}`);
+        list.innerHTML += `<div class="task-item" data-raw="${txt}"><div style="color:#E65100;"><span class="t-num">${list.children.length+1}.</span> ${txt}</div><div style="color:red; font-size:1.4em; cursor:pointer;" onclick="this.parentElement.remove();reNum('${currentG}')">×</div></div>`;
+        closeTaskModal();
+    }
+    function finishSelection(isC) {
+        const list = document.getElementById(`taskList-${currentG}`);
+        const raw = `${tmpT}_${tmpP}_${tmpZ}_${isC}`;
+        let displayHtml = `<span class="t-num" style="color:#888; font-size:0.9em; margin-right:5px;">${list.children.length+1}.</span> ${tmpT} <span style="color:var(--primary); margin:0 3px;">${tmpP}${tmpZ}</span>`;
+        if(isC) displayHtml += `<span style="font-size:0.8em; color:#E65100; border:1px solid #E65100; padding:1px 4px; border-radius:4px; margin-left:5px;">つづき</span>`;
+        list.innerHTML += `<div class="task-item" data-raw="${raw}"><div>${displayHtml}</div><div style="color:red; font-size:1.4em; cursor:pointer;" onclick="this.parentElement.remove();reNum('${currentG}')">×</div></div>`;
+        closeTaskModal();
+    }
+    function reNum(g) { document.querySelectorAll(`#taskList-${g} .t-num`).forEach((el,i) => el.innerText = (i+1)+'.'); }
+
+    // --- ★ 報告 ➔ タイムライン ➔ カレンダー連携（重複・上書き対応版） ---
+    let activePlans = {};
+    
+    // カレンダーデータは「日付」の中に「グループ(A~D)」を持たせて上書き可能にする
+    let calendarData = {
+        6: { 'dummy': ["S2西🌗", "ホルモン ③"] },
+        7: { 'dummy': ["⑥南", "種まき ⑥"] },
+        8: { 'dummy': ["定植 ②", "③北🌗"] }
+    };
+
+    function sendPlanToWork() {
+        if(!confirm("作成した指示を送信しますか？")) return;
+        activePlans = {};
+        ['A','B','C','D'].forEach(g => {
+            const items = document.querySelectorAll(`#taskList-${g} .task-item`);
+            if(items.length > 0) activePlans[g] = { 
+                tasksRaw: Array.from(items).map(el => el.getAttribute('data-raw')), 
+                staffText: Array.from(document.querySelectorAll(`#assigned-${g} .assigned-staff-badge`)).map(el => el.innerText).join(', ') 
+            };
+        });
+        if(Object.keys(activePlans).length === 0){ alert("作業がありません"); return; }
+        renderWorkPage(); document.getElementById('tabWork').click();
+    }
+
+    function renderWorkPage() {
+        const area = document.getElementById('workActiveArea');
+        document.getElementById('workEmptyMsg').style.display = 'none'; area.style.display = 'block';
+        let html = '';
+        const colors = { 'A': '#C62828', 'B': '#1565C0', 'C': '#2E7D32', 'D': '#F57F17' };
+        for(const [g, data] of Object.entries(activePlans)) {
+            html += `<div class="work-confirm-card" id="workCard-${g}" style="border-top:6px solid ${colors[g]};"><h3 style="margin-top:0; color:${colors[g]};">${g}グループ <span style="font-size:0.75em; color:#666;">(${data.staffText})</span></h3>`;
+            data.tasksRaw.forEach((rawStr, i) => {
+                if(rawStr.includes('合流')) { html += `<div class="work-task-row" style="font-weight:bold; color:#E65100;">${i+1}. ${rawStr} (報告不要)</div>`; return; }
+                const parts = rawStr.split('_'); const tTitle = `${parts[0]} ${parts[1]}${parts[2]}`;
+                html += `<div class="work-task-row"><div style="font-weight:bold; font-size:1.15em;">${i+1}. ${tTitle}</div><div class="prog-grid" id="prog-${g}-${i}" data-tasktitle="${tTitle}">
+                        ${[100, 80, 50, 20].map(v => `<div class="prog-btn" onclick="selP('${g}',${i},${v},this)"><span>${v==100?'🌕':v==80?'🌖':v==50?'🌗':'🌘'}</span>${v==100?'完了':v+'%'}</div>`).join('')}
+                    </div></div>`;
+            });
+            // ★ ボタンにIDを付けて後で操作できるようにする
+            html += `<textarea id="memo-${g}" class="remark-area" placeholder="現場からの報告メモ"></textarea>
+                     <button id="btn-report-${g}" class="btn-report" onclick="submitReport('${g}')">報告を送信</button></div>`;
+        }
+        area.innerHTML = html;
+    }
+
+    function selP(g, i, val, btn) {
+        const p = document.getElementById(`prog-${g}-${i}`);
+        p.querySelectorAll('.prog-btn').forEach(b => b.classList.remove('active-100','active-80','active-50','active-20'));
+        btn.classList.add('active-'+val); btn.setAttribute('data-val', val);
+    }
+
+    // ★ 修正・上書き可能な報告送信システム
+    function submitReport(g) {
+        const data = activePlans[g];
+        let reportItems = []; let isError = false;
+        
+        const now = new Date(); const todayNum = now.getDate();
+        if (!calendarData[todayNum]) calendarData[todayNum] = {};
+        
+        // カレンダー用のこのグループの配列を初期化（重複を防ぐための上書き）
+        calendarData[todayNum][g] = [];
+
+        data.tasksRaw.forEach((rawStr, i) => {
+            if(rawStr.includes('合流')) return; 
+            const p = document.getElementById(`prog-${g}-${i}`);
+            const tTitle = p.getAttribute('data-tasktitle');
+            const activeBtn = p.querySelector('.prog-btn[class*="active-"]');
+            if(!activeBtn) { isError = true; return; }
+            
+            const val = activeBtn.getAttribute('data-val');
+            let icon = (val == '100') ? '' : (val == '80'?'🌖': val=='50'?'🌗':'🌘');
+            reportItems.push(`<div class="log-task-item">${i+1}. ${tTitle} <span>${icon||'🌕'}</span></div>`);
+            
+            // ★ ここを修正：対象の4作業ならカレンダーデータに追加。収穫の時は「収穫」の文字を消す。
+            if(tTitle.match(/収穫|ホルモン|種まき|定植/)) {
+                 let calTitle = tTitle;
+                 if (calTitle.includes('収穫')) {
+                     // 「収穫 」（スペース含む）を空文字に置き換える
+                     calTitle = calTitle.replace('収穫 ', '');
+                 }
+                 calendarData[todayNum][g].push(`${calTitle}${icon}`);
+            }
+        });
+
+        if(isError) { alert("すべて進捗を選んでください"); return; }
+        const memo = document.getElementById(`memo-${g}`).value;
+        const colors = { 'A': '#C62828', 'B': '#1565C0', 'C': '#2E7D32', 'D': '#F57F17' };
+        
+        // --- タイムライン（作業記録）の更新処理 ---
+        const timeline = document.getElementById('logTimeline');
+        if(!document.getElementById('todayHeader')) {
+            timeline.insertAdjacentHTML('afterbegin', `<div class="log-date-header" id="todayHeader" style="background:#4CAF50;">${now.getMonth()+1}月${now.getDate()}日 (本日)</div>`);
+        }
+
+        const logCardContent = `
+            <div class="log-group-title"><span style="color:${colors[g]};">🔠 ${g}グループ</span> <span style="font-size:0.8em; color:#666; font-weight:normal;">(${data.staffText})</span></div>
+            ${reportItems.join('')}
+            ${memo ? `<div class="log-memo">${memo}</div>` : ''}
+        `;
+
+        let existingCard = document.getElementById(`log-card-today-${g}`);
+        if(existingCard) {
+            // 既に報告済みの場合は中身を上書き
+            existingCard.innerHTML = logCardContent;
+        } else {
+            // 新規報告の場合は追加
+            const logHtml = `<div class="log-card bd-${g.toLowerCase()}" id="log-card-today-${g}">${logCardContent}</div>`;
+            document.getElementById('todayHeader').insertAdjacentHTML('afterend', logHtml);
+        }
+
+        // --- ★ 作業確認画面のUI変更（カードを消さず、ボタンの色を変える） ---
+        const btn = document.getElementById(`btn-report-${g}`);
+        btn.innerText = "📤 修正を報告する（送信済）";
+        btn.classList.add("submitted");
+
+        alert(`${g}グループの報告を保存しました！\n再度修正して送信することも可能です。`);
+        document.getElementById('tabLog').click();
+    }
+
+    // --- カレンダー機能（全体表示・拡大表示の切替） ---
+    let isFitMode = false;
+    function toggleCalSize() {
+        const container = document.getElementById('calGridContainer');
+        const btn = document.getElementById('btnCalToggle');
+        isFitMode = !isFitMode;
+        if(isFitMode) {
+            container.classList.add('fit-mode');
+            btn.innerText = "拡大表示にする";
+        } else {
+            container.classList.remove('fit-mode');
+            btn.innerText = "全体表示にする";
+        }
+    }
+
+    function openCalendar() {
+        const body = document.getElementById('calendarBody'); body.innerHTML = '';
+        for(let d=1; d<=30; d++) {
+            let dayTasks = [];
+            if(calendarData[d]) {
+                for(let g in calendarData[d]) {
+                    dayTasks = dayTasks.concat(calendarData[d][g]);
+                }
+            }
+            let items = dayTasks.map(txt => `<div class="cal-item">${txt}</div>`).join('');
+            body.innerHTML += `<div class="cal-day"><div class="cal-day-num">${d}</div>${items}</div>`;
+        }
+        document.getElementById('calModal').style.display = 'flex';
+    }
+    function closeCalendar() { document.getElementById('calModal').style.display = 'none'; }
+</script>
+</body>
+</html>
