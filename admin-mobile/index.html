@@ -7,22 +7,32 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="農園管理">
-<link rel="manifest" href="manifest.json?v=1">
+<link rel="manifest" href="manifest.json?v=24">
 <title>ナカセ農園 総合管理ダッシュボード</title>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 
 <style>
     :root { --bg-color: #f4f6f8; --sidebar-bg: #2E3B4E; --sidebar-hover: #3A4A63; --text-main: #333; --text-light: #fff; --accent: #E53935; --primary: #1976D2; }
     body { font-family: 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 0; background-color: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; flex-direction: column; }
     
+    /* ログイン画面 */
+    #loginScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--sidebar-bg); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; }
+    .login-box { background: white; padding: 30px; border-radius: 12px; width: 85%; max-width: 350px; text-align: center; color: var(--text-main); box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+    .login-box h2 { margin-top: 0; color: var(--primary); font-size: 1.3em;}
+    .login-input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1em; }
+    .login-btn { width: 100%; padding: 12px; background: var(--primary); color: white; border: none; border-radius: 6px; font-size: 1.1em; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    #loginError { color: #E53935; margin-top: 15px; font-size: 0.9em; font-weight: bold; display: none; }
+
     /* アプリ全体 */
-    #dashboardApp { display: flex; width: 100%; height: 100%; flex-direction: column; }
+    #dashboardApp { display: flex; width: 100%; height: 100%; flex-direction: column; display: none; /* ログイン完了まで非表示 */ }
     
     /* スマホ向けトップヘッダー */
     .top-header { background: #fff; padding: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; z-index: 100;}
     .top-header h1 { margin: 0; font-size: 1.2em; color: var(--sidebar-bg); }
-    .top-header .subtitle { font-size: 0.85em; color: #666; font-weight: bold; }
+    .top-header .subtitle { font-size: 0.85em; color: #666; font-weight: bold; display: flex; align-items: center; gap: 10px;}
+    .btn-logout { background: #f4f6f8; border: 1px solid #ccc; padding: 4px 8px; border-radius: 4px; font-size: 0.9em; cursor: pointer; color: #333; }
 
     /* メインコンテンツエリア */
     .main-content { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 70px; }
@@ -81,6 +91,16 @@
 </head>
 <body>
 
+<div id="loginScreen">
+    <div class="login-box">
+        <h2>管理者システム</h2>
+        <input type="email" id="loginEmail" class="login-input" placeholder="管理者ID" value="admin@nakase.com">
+        <input type="password" id="loginPassword" class="login-input" placeholder="パスワード">
+        <button class="login-btn" onclick="attemptLogin()">ログイン</button>
+        <div id="loginError"></div>
+    </div>
+</div>
+
 <div id="dashboardApp">
     <nav class="sidebar">
         <div class="sidebar-header">ナカセ農園 管理</div>
@@ -95,7 +115,10 @@
     <main class="main-content">
         <header class="top-header">
             <h1 id="pageTitle">勤怠管理</h1>
-            <div class="subtitle">管理者モード</div>
+            <div class="subtitle">
+                管理者モード
+                <button class="btn-logout" onclick="logoutAdmin()">ログアウト</button>
+            </div>
         </header>
 
         <div class="content-area">
@@ -183,12 +206,7 @@
         <table style="width:100%; border-collapse:collapse; text-align:center; font-size:0.9em;">
             <thead><tr><th style="color:#d32f2f; padding:5px;">日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style="color:#1976d2;">土</th></tr></thead>
             <tbody id="histCalBody">
-                <tr><td></td><td></td><td></td><td>1<br><span style="color:green;font-size:0.7em;">出</span></td><td>2<br><span style="color:green;font-size:0.7em;">出</span></td><td>3<br><span style="color:green;font-size:0.7em;">出</span></td><td>4</td></tr>
-                <tr><td>5</td><td>6<br><span style="color:green;font-size:0.7em;">出</span></td><td>7<br><span style="color:green;font-size:0.7em;">出</span></td><td>8<br><span style="color:green;font-size:0.7em;">出</span></td><td>9<br><span style="color:green;font-size:0.7em;">出</span></td><td>10<br><span style="color:green;font-size:0.7em;">出</span></td><td>11</td></tr>
-                <tr><td>12</td><td>13<br><span style="color:green;font-size:0.7em;">出</span></td><td>14<br><span style="color:green;font-size:0.7em;">出</span></td><td>15<br><span style="color:green;font-size:0.7em;">出</span></td><td>16<br><span style="color:green;font-size:0.7em;">出</span></td><td>17<br><span style="color:green;font-size:0.7em;">出</span></td><td>18</td></tr>
-                <tr><td>19</td><td>20<br><span style="color:green;font-size:0.7em;">出</span></td><td>21<br><span style="color:green;font-size:0.7em;">出</span></td><td>22<br><span style="color:green;font-size:0.7em;">出</span></td><td>23<br><span style="color:green;font-size:0.7em;">出</span></td><td>24<br><span style="color:green;font-size:0.7em;">出</span></td><td>25</td></tr>
-                <tr><td>26</td><td>27<br><span style="color:green;font-size:0.7em;">出</span></td><td>28<br><span style="color:green;font-size:0.7em;">出</span></td><td>29<br><span style="color:green;font-size:0.7em;">出</span></td><td>30<br><span style="color:green;font-size:0.7em;">出</span></td><td></td><td></td></tr>
-            </tbody>
+                </tbody>
         </table>
         <button onclick="closeHistoryCalendar()" style="width:100%; margin-top:20px; padding:12px; background:#e0e0e0; color:#333; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">閉じる</button>
     </div>
@@ -198,16 +216,65 @@
     const firebaseConfig = { apiKey: "AIzaSyC7HFMZyPqgBJ8gi_1fbiQ50DxmntqKX_U", authDomain: "nakase-farm.firebaseapp.com", projectId: "nakase-farm", storageBucket: "nakase-farm.firebasestorage.app", messagingSenderId: "429227214160", appId: "1:429227214160:web:41551527473610221d9855" };
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
+    const auth = firebase.auth();
 
     let globalStaffList = {}; 
     let currentAggregatedData = {}; 
     let isEditMode = false; 
     let isShiftEditMode = false;
     let tempShiftData = {};
+    let isAppInitialized = false;
 
     window.onload = () => {
-        initApp();
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                if (user.email === 'admin@nakase.com') {
+                    document.getElementById('loginScreen').style.display = 'none';
+                    document.getElementById('dashboardApp').style.display = 'flex';
+                    if (!isAppInitialized) {
+                        initApp();
+                        isAppInitialized = true;
+                    }
+                } else {
+                    showLoginError("このIDには管理者権限がありません。");
+                    auth.signOut();
+                }
+            } else {
+                document.getElementById('dashboardApp').style.display = 'none';
+                document.getElementById('loginScreen').style.display = 'flex';
+            }
+        });
     };
+
+    function attemptLogin() {
+        const email = document.getElementById('loginEmail').value.trim();
+        const pass = document.getElementById('loginPassword').value;
+        const errDiv = document.getElementById('loginError');
+        errDiv.style.display = 'none';
+
+        if(email !== 'admin@nakase.com') {
+            showLoginError("管理者ID (admin@nakase.com) のみログイン可能です。");
+            return;
+        }
+
+        auth.signInWithEmailAndPassword(email, pass).catch(error => {
+            showLoginError("ログインに失敗しました。パスワードをご確認ください。");
+        });
+    }
+
+    function showLoginError(msg) {
+        const errDiv = document.getElementById('loginError');
+        errDiv.innerText = msg;
+        errDiv.style.display = 'block';
+    }
+
+    function logoutAdmin() {
+        if(confirm("ログアウトしますか？")) {
+            auth.signOut().then(() => {
+                location.reload(); 
+            });
+        }
+    }
 
     function switchView(viewId, menuElement) {
         document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
@@ -263,7 +330,6 @@
         const tbody = document.getElementById('staffTbody'); tbody.innerHTML = '';
         const targetAppUrl = window.location.origin + '/kintai/';
 
-        // スタッフを「担当ごと」に分け、その中で「番号順」にソート
         const staffArray = Object.entries(globalStaffList).map(([id, data]) => ({
             id: id, ...data, order: (data.order !== undefined && data.order !== "") ? parseInt(data.order) : 999
         })).sort((a, b) => {
@@ -314,7 +380,6 @@
     function deleteStaff(id) { if (!confirm(`削除しますか？`)) return; delete globalStaffList[id]; db.collection('system').doc('staff').set({ data: globalStaffList }); }
     function copyToClipboard(text) { navigator.clipboard.writeText(text).then(() => alert("コピーしました！LINE等に貼り付けてください。")); }
 
-    /* カレンダーモーダル用関数 */
     function openHistoryCalendar(staffId, staffName) {
         document.getElementById('historyCalendarModal').style.display = 'flex';
         document.getElementById('calStaffName').innerText = staffName + ' の履歴';
@@ -363,7 +428,6 @@
         const tbody = document.getElementById('shiftTbody'); tbody.innerHTML = '';
         let hasData = false;
         
-        // シフト表も「担当ごと」の「番号順」にソート
         const sortedStaff = Object.entries(globalStaffList).map(([id, data]) => ({
             id: id, ...data, order: (data.order !== undefined && data.order !== "") ? parseInt(data.order) : 999
         })).sort((a, b) => {
@@ -466,6 +530,7 @@
             renderAttendanceTable();
         } catch(e) { tbody.innerHTML = '<tr><td colspan="9" style="color:red;">取得失敗</td></tr>'; }
     }
+    
     function renderAttendanceTable() {
         const tbody = document.getElementById('attendanceTbody'); tbody.innerHTML = ''; const keys = Object.keys(currentAggregatedData).sort(); 
         if(keys.length === 0) return tbody.innerHTML = '<tr><td colspan="9">データはありません</td></tr>';
@@ -479,32 +544,94 @@
             tbody.innerHTML += `<tr><td>${row.dateStr.slice(5)}</td><td style="font-weight:bold;">${row.staffName}</td><td>${inHtml}</td><td>${bsHtml}</td><td>${beHtml}</td><td>${outHtml}</td><td>${nbHtml}</td><td style="font-weight:bold; color:var(--primary);">${workHours}h</td><td>${errorBadge}</td></tr>`;
         });
     }
+    
     function calcWorkHours(row) {
         if(!row.in || !row.out) return "-"; const toMins = t => { const [h,m] = t.split(':'); return parseInt(h)*60 + parseInt(m); };
         let work = toMins(row.out) - toMins(row.in); let brk = 0;
         if(row.breakStart && row.breakEnd) brk = toMins(row.breakEnd) - toMins(row.breakStart); if(row.noBreak) brk = 0; 
         let actual = work - brk; return actual < 0 ? "0.00" : (actual / 60).toFixed(2);
     }
+    
     function toggleEditMode() { if (Object.keys(currentAggregatedData).length === 0) return alert("データがありません"); isEditMode = true; document.getElementById('btnEditMode').style.display = 'none'; document.getElementById('btnSaveMode').style.display = 'inline-block'; renderAttendanceTable(); }
-    function formatTimeInput(val) { if(!val) return ''; let t = val.replace(/[^0-9:]/g, ''); if(t.length === 3 && !t.includes(':')) t = '0' + t.substring(0,1) + ':' + t.substring(1); if(t.length === 4 && !t.includes(':')) t = t.substring(0,2) + ':' + t.substring(2); const p = t.split(':'); if(p.length === 2) return `${p[0].padStart(2,'0')}:${p[1].padStart(2,'0')}`; return t; }
+    
+    // ▼ 今回修正した安全対策版の関数3つ
+    function formatTimeInput(val) { 
+        if(!val) return ''; 
+        let t = val.replace(/[^0-9:]/g, ''); 
+        if(t.length === 3 && !t.includes(':')) t = '0' + t.substring(0,1) + ':' + t.substring(1); 
+        if(t.length === 4 && !t.includes(':')) t = t.substring(0,2) + ':' + t.substring(2); 
+        
+        const p = t.split(':'); 
+        if(p.length === 2) {
+            const h = parseInt(p[0], 10);
+            const m = parseInt(p[1], 10);
+            if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+                return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+            } else {
+                return 'ERROR';
+            }
+        }
+        return 'ERROR'; 
+    }
+
     async function saveAllEdits() {
-        const saveBtn = document.getElementById('btnSaveMode'); saveBtn.innerText = "保存中..."; saveBtn.disabled = true;
+        const saveBtn = document.getElementById('btnSaveMode'); 
+        saveBtn.innerText = "保存中..."; 
+        saveBtn.disabled = true;
+        
         try {
             for (const key of Object.keys(currentAggregatedData)) {
                 const row = currentAggregatedData[key];
-                const newIn = formatTimeInput(document.getElementById(`in_${key}`).value); const newBStart = formatTimeInput(document.getElementById(`bs_${key}`).value); const newBEnd = formatTimeInput(document.getElementById(`be_${key}`).value); const newOut = formatTimeInput(document.getElementById(`out_${key}`).value); const newNoBreak = document.getElementById(`nb_${key}`).checked;
+                const newIn = formatTimeInput(document.getElementById(`in_${key}`).value); 
+                const newBStart = formatTimeInput(document.getElementById(`bs_${key}`).value); 
+                const newBEnd = formatTimeInput(document.getElementById(`be_${key}`).value); 
+                const newOut = formatTimeInput(document.getElementById(`out_${key}`).value); 
+                const newNoBreak = document.getElementById(`nb_${key}`).checked;
+                
+                if (newIn === 'ERROR' || newBStart === 'ERROR' || newBEnd === 'ERROR' || newOut === 'ERROR') {
+                    alert(`${row.staffName}さんの ${row.dateStr} の入力時間が正しくありません。保存を中断しました。`);
+                    saveBtn.innerText = "決定"; 
+                    saveBtn.disabled = false;
+                    return; 
+                }
+
                 if (row.in !== newIn || row.breakStart !== newBStart || row.breakEnd !== newBEnd || row.out !== newOut || row.noBreak !== newNoBreak) {
-                    await processEditRecord(row.inId, newIn, '出勤', row.staffId, row.staffName, row.dateStr, false); await processEditRecord(row.breakStartId, newBStart, '休憩開始', row.staffId, row.staffName, row.dateStr, false); await processEditRecord(row.breakEndId, newBEnd, '休憩終了', row.staffId, row.staffName, row.dateStr, false); await processEditRecord(row.outId, newOut, '退勤', row.staffId, row.staffName, row.dateStr, newNoBreak);
+                    await processEditRecord(row.inId, newIn, '出勤', row.staffId, row.staffName, row.dateStr, false); 
+                    await processEditRecord(row.breakStartId, newBStart, '休憩開始', row.staffId, row.staffName, row.dateStr, false); 
+                    await processEditRecord(row.breakEndId, newBEnd, '休憩終了', row.staffId, row.staffName, row.dateStr, false); 
+                    await processEditRecord(row.outId, newOut, '退勤', row.staffId, row.staffName, row.dateStr, newNoBreak);
                 }
             }
-            saveBtn.innerText = "決定"; saveBtn.disabled = false; loadAttendance(); 
-        } catch(e) { alert("エラーが発生しました。"); saveBtn.innerText = "決定"; saveBtn.disabled = false; }
+            saveBtn.innerText = "決定"; 
+            saveBtn.disabled = false; 
+            loadAttendance(); 
+            alert("保存が完了しました！");
+        } catch(e) { 
+            console.error(e);
+            alert("エラーが発生しました。通信環境を確認してください。"); 
+            saveBtn.innerText = "決定"; 
+            saveBtn.disabled = false; 
+        }
     }
+
     async function processEditRecord(docId, timeStr, type, staffId, staffName, dateStr, noBreak) {
-        const coll = db.collection('attendance'); if (!timeStr) { if (docId) await coll.doc(docId).delete(); return; }
-        const jsDate = new Date(`${dateStr}T${timeStr}:00`); const ts = firebase.firestore.Timestamp.fromDate(jsDate);
+        const coll = db.collection('attendance'); 
+        if (!timeStr) { 
+            if (docId) await coll.doc(docId).delete(); 
+            return; 
+        }
+        
+        const safeDateStr = dateStr.replace(/-/g, '/');
+        const jsDate = new Date(`${safeDateStr} ${timeStr}:00`); 
+        const ts = firebase.firestore.Timestamp.fromDate(jsDate);
+        
         const data = { staffId: staffId, staffName: staffName, type: type, timestamp: ts, location: "管理者修正", noBreakDeclared: noBreak };
-        if (docId) { await coll.doc(docId).update(data); } else { await coll.add(data); }
+        
+        if (docId) { 
+            await coll.doc(docId).update(data); 
+        } else { 
+            await coll.add(data); 
+        }
     }
 </script>
 </body>
